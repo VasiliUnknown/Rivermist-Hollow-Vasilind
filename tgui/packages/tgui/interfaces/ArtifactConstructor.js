@@ -1,0 +1,893 @@
+import { useState } from 'react';
+import {
+  Box,
+  Button,
+  Dropdown,
+  Input,
+  LabeledList,
+  NoticeBox,
+  NumberInput,
+  Section,
+  Stack,
+  Tabs,
+  TextArea,
+} from 'tgui-core/components';
+
+import { useBackend } from '../backend';
+import { Window } from '../layouts';
+
+const rarities = [
+  ['Common', 'Обычный'],
+  ['Uncommon', 'Необычный'],
+  ['Rare', 'Редкий'],
+  ['Epic', 'Эпический'],
+  ['Mythic', 'Мифический'],
+  ['Legendary', 'Легендарный'],
+];
+
+const masks = {
+  0: ['None', 'Без маски'],
+  1: ['Soot', 'Копоть'],
+  2: ['Soft glow', 'Слабое свечение'],
+  4: ['Distortion', 'Искажение'],
+  5: ['Brightened sprite', 'Ярче обычного'],
+  8: ['Ember', 'Уголёк'],
+  9: ['Glagolitic runes', 'Глаголические руны'],
+  10: ['Item sparks', 'Искры на предмете'],
+  11: ['Match effect or pool', 'По эффекту или пулу'],
+  12: ['Pulsing edge', 'Импульс'],
+  13: ['Item aura', 'Аура предмета'],
+};
+
+const spellVisibilityModes = {
+  0: ['Hide until identified', 'Скрывать до опознания'],
+  1: ['Always visible', 'Всегда видно'],
+  2: ['Always hidden', 'Всегда невидимо'],
+};
+
+const activationStyles = {
+  0: ['None', 'Без анимации'],
+  1: ['Random on each use', 'Случайная при каждой активации'],
+  2: ['Flash', 'Вспышка'],
+  3: ['Ring wave', 'Кольцевая волна'],
+  4: ['Sigil', 'Сигил'],
+  5: ['Eclipse', 'Затмение'],
+  6: ['Ivy', 'Плющ'],
+  7: ['Sparks', 'Фонтан искр'],
+  8: ['Match effect or pool', 'По эффекту или пулу'],
+  9: ['Force volley', 'Силовой залп'],
+  10: ['Arcane shield', 'Магический щит'],
+  12: ['Misty step', 'Туманный шаг'],
+  13: ['Hex rune', 'Руна сглаза'],
+  14: ['Blessing', 'Благословение'],
+  15: ['Counterspell pulse', 'Антимагический импульс'],
+  16: ['Classic sparks', 'Классические искры'],
+};
+
+const pools = [
+  [1, 'Combat', 'Боевой'],
+  [2, 'Utility', 'Утилитарный'],
+  [4, 'Chaos', 'Хаотичный'],
+  [8, 'ERP', 'ЕРП'],
+];
+
+const categories = [
+  [1, 'Weapon', 'Оружие'],
+  [2, 'Armor', 'Броня'],
+  [4, 'Clothing', 'Одежда'],
+  [8, 'Jewelry', 'Украшение'],
+  [16, 'Toy', 'Игрушка'],
+  [32, 'Ordinary item', 'Обычный предмет'],
+];
+
+const tabs = [
+  ['base', 'Base & Rarity', 'База и редкость'],
+  ['effects', 'Effects & Distortions', 'Эффекты и искажения'],
+  ['visuals', 'Detailed Settings', 'Детальная настройка'],
+  ['presets', 'Presets & Global Rules', 'Пресеты и общие настройки'],
+];
+
+export function ArtifactConstructor() {
+  const { act, data } = useBackend();
+  const [tab, setTab] = useState('base');
+  const t = (en, ru) => (data.language === 'ru' ? ru : en);
+
+  return (
+    <Window
+      title={t('Artifact Constructor', 'Конструктор артефактов')}
+      width={830}
+      height={710}
+    >
+      <Window.Content scrollable>
+        <TargetSection data={data} act={act} t={t} />
+        {!!data.status && (
+          <NoticeBox danger={!!data.error}>{data.status}</NoticeBox>
+        )}
+        <Tabs>
+          {tabs.map(([id, en, ru]) => (
+            <Tabs.Tab key={id} selected={tab === id} onClick={() => setTab(id)}>
+              {t(en, ru)}
+            </Tabs.Tab>
+          ))}
+        </Tabs>
+        {tab === 'base' && <BaseSection data={data} act={act} t={t} />}
+        {tab === 'effects' && <EffectsSection data={data} act={act} t={t} />}
+        {tab === 'visuals' && <VisualSection data={data} act={act} t={t} />}
+        {tab === 'presets' && <PresetsSection data={data} act={act} t={t} />}
+      </Window.Content>
+    </Window>
+  );
+}
+
+function TargetSection({ data, act, t }) {
+  const valid = !!data.valid;
+  return (
+    <Section
+      title={t('Item', 'Предмет')}
+      buttons={
+        <>
+          <Button icon="hand" onClick={() => act('use_held')}>
+            {t('Use active hand', 'Из активной руки')}
+          </Button>
+          <Button icon="crosshairs" onClick={() => act('choose_target')}>
+            {t('Choose nearby', 'Выбрать рядом')}
+          </Button>
+        </>
+      }
+    >
+      <Stack align="center">
+        <Stack.Item grow>
+          <Box bold>
+            {data.targetName || t('No target selected', 'Цель не выбрана')}
+          </Box>
+          {!!data.targetType && <Box color="label">{data.targetType}</Box>}
+        </Stack.Item>
+        <Stack.Item>
+          <Button.Confirm
+            icon="wand-magic-sparkles"
+            disabled={!data.canApply}
+            confirmContent={t('Replace properties', 'Заменить свойства')}
+            onClick={() => act('apply')}
+          >
+            {t('Apply to target', 'Применить к цели')}
+          </Button.Confirm>
+          <Button
+            icon="plus"
+            disabled={!valid || !data.canSpawn}
+            onClick={() => act('spawn')}
+          >
+            {t('Spawn', 'Создать')}
+          </Button>
+        </Stack.Item>
+      </Stack>
+      <Box mt={0.5} color={valid ? 'good' : 'average'}>
+        <b>
+          {data.effects.length}/{data.rarity}
+        </b>{' '}
+        {t('effects', 'свойств')} ·{' '}
+        <b>
+          {data.debuffs.length}/{data.rarity}
+        </b>{' '}
+        {t('distortions', 'искажений')}
+      </Box>
+    </Section>
+  );
+}
+
+function BaseSection({ data, act, t }) {
+  const category = categories.find(([flag]) => flag === data.category);
+  return (
+    <Section title={t('Item and rarity', 'Предмет и редкость')}>
+      <LabeledList>
+        <LabeledList.Item label={t('Spawn type', 'Тип создаваемого предмета')}>
+          <TextField
+            key={data.item_type}
+            value={data.item_type}
+            onSave={(value) => act('set_type', { value })}
+            width="100%"
+            t={t}
+          />
+        </LabeledList.Item>
+        <LabeledList.Item label={t('Category', 'Категория')}>
+          {category && t(category[1], category[2])}
+        </LabeledList.Item>
+        <LabeledList.Item label={t('Rarity', 'Редкость')}>
+          <IndexedDropdown
+            options={rarities.map(([en, ru], i) => `${i + 1} · ${t(en, ru)}`)}
+            current={data.rarity}
+            onChange={(value) => act('set_rarity', { value })}
+          />
+          <Box as="span" ml={1} color="label">
+            {t(
+              `Up to ${data.rarity} effects. Numbers roll from 2 to ${data.rollCeiling}.`,
+              `До ${data.rarity} свойств. Броски чисел от 2 до ${data.rollCeiling}.`,
+            )}
+          </Box>
+        </LabeledList.Item>
+        <LabeledList.Item label={t('Generation pools', 'Пулы генерации')}>
+          {pools.map(([flag, en, ru]) => (
+            <Button.Checkbox
+              key={flag}
+              checked={!!(data.pool_flags & flag)}
+              tooltip={t(
+                'Allow this pool in the design and random rolls.',
+                'Разрешить пул при выборе и случайной генерации.',
+              )}
+              onClick={() => act('toggle_pool', { pool: flag })}
+            >
+              {t(en, ru)}
+            </Button.Checkbox>
+          ))}
+        </LabeledList.Item>
+        <LabeledList.Item
+          label={t('Activation cooldown', 'Перезарядка активации')}
+        >
+          <NumberInput
+            width={7}
+            value={data.settings.cooldown_seconds || data.cooldownLimits[0]}
+            minValue={data.cooldownLimits[0]}
+            maxValue={data.cooldownLimits[1]}
+            step={1}
+            unit={t('s', 'с')}
+            onChange={(value) =>
+              act('set_setting', { key: 'cooldown_seconds', value })
+            }
+          />
+          <Button
+            ml={1}
+            selected={!data.settings.cooldown_seconds}
+            tooltip={t(
+              'Roll a duration when the artifact is created.',
+              'Бросить длительность при создании артефакта.',
+            )}
+            onClick={() =>
+              act('set_setting', { key: 'cooldown_seconds', value: 0 })
+            }
+          >
+            {t('Automatic', 'Автоматически')}
+          </Button>
+          {!data.settings.cooldown_seconds && (
+            <Box as="span" ml={1} color="label">
+              {data.cooldownLimits[0]}–{data.autoCooldownMax} {t('s', 'с')}
+            </Box>
+          )}
+        </LabeledList.Item>
+      </LabeledList>
+    </Section>
+  );
+}
+
+function EffectsSection({ data, act, t }) {
+  const [query, setQuery] = useState('');
+  const [pool, setPool] = useState(-1);
+  const [category, setCategory] = useState(0);
+  const poolOptions = [
+    [-1, t('All pools', 'Все пулы')],
+    [0, t('General distortions', 'Общие искажения')],
+    ...pools.map(([flag, en, ru]) => [flag, t(en, ru)]),
+  ];
+  const categoryOptions = [
+    [0, t('This item', 'Этот предмет')],
+    [63, t('All categories', 'Все категории')],
+    ...categories.map(([flag, en, ru]) => [flag, t(en, ru)]),
+  ];
+  const search = query.toLowerCase().trim().split(/\s+/);
+  const matches = (entry) => {
+    const text = [entry.name, entry.alternateName, entry.tag]
+      .join(' ')
+      .toLowerCase();
+    return (
+      (entry.categories & (category || data.category)) !== 0 &&
+      (pool === -1 || pool === entry.pool) &&
+      search.every((term) => text.includes(term))
+    );
+  };
+  const compatible = (entry) =>
+    !!(entry.categories & data.category) &&
+    (!entry.pool || !!(entry.pool & data.pool_flags));
+
+  return (
+    <>
+      <Section
+        title={t('Catalog filters', 'Фильтры каталога')}
+        buttons={
+          <Button icon="dice" onClick={() => act('randomize')}>
+            {t('Roll effects', 'Случайный набор')}
+          </Button>
+        }
+      >
+        <Stack>
+          <Stack.Item grow>
+            <Input
+              fluid
+              placeholder={t(
+                'Search by name or tag',
+                'Поиск по названию или тегу',
+              )}
+              value={query}
+              onChange={setQuery}
+            />
+          </Stack.Item>
+          <Stack.Item>
+            <FilterDropdown
+              options={poolOptions}
+              value={pool}
+              onChange={setPool}
+            />
+          </Stack.Item>
+          <Stack.Item>
+            <FilterDropdown
+              options={categoryOptions}
+              value={category}
+              onChange={setCategory}
+            />
+          </Stack.Item>
+        </Stack>
+      </Section>
+      <Stack>
+        <Stack.Item basis="53%">
+          <EffectPicker
+            title={t('Effects', 'Эффекты')}
+            catalog={data.effectCatalog}
+            selected={data.effects}
+            maximum={data.rarity}
+            onAdd={(id) => act('add_effect', { id })}
+            onRemove={(id) => act('remove_effect', { id })}
+            {...{ matches, compatible, t }}
+          />
+        </Stack.Item>
+        <Stack.Item grow>
+          <EffectPicker
+            title={t('Distortions', 'Искажения')}
+            catalog={data.debuffCatalog}
+            selected={data.debuffs}
+            maximum={data.rarity}
+            onAdd={(id) => act('add_debuff', { id })}
+            onRemove={(id) => act('remove_debuff', { id })}
+            {...{ matches, compatible, t }}
+          />
+        </Stack.Item>
+      </Stack>
+    </>
+  );
+}
+
+function FilterDropdown({ options, value, onChange }) {
+  return (
+    <Dropdown
+      width={13}
+      options={options.map(([, label]) => label)}
+      selected={options.find(([id]) => id === value)?.[1]}
+      onSelected={(label) =>
+        onChange(options.find((option) => option[1] === label)[0])
+      }
+    />
+  );
+}
+
+function EffectPicker({
+  title,
+  catalog,
+  selected,
+  maximum,
+  onAdd,
+  onRemove,
+  matches,
+  compatible,
+  t,
+}) {
+  const available = catalog.filter(
+    (entry) => !selected.includes(entry.id) && matches(entry),
+  );
+  const full = selected.length >= maximum;
+  return (
+    <Section title={`${title} · ${selected.length}/${maximum}`}>
+      {selected.map((id) => {
+        const entry = catalog.find((effect) => effect.id === id);
+        return (
+          <EffectRow key={id} entry={entry || { name: id }}>
+            <Button
+              icon="minus"
+              color="bad"
+              tooltip={t('Remove', 'Убрать')}
+              onClick={() => onRemove(id)}
+            />
+          </EffectRow>
+        );
+      })}
+      <Box mt={selected.length ? 1 : 0} height="22rem" overflowY="auto">
+        {available.map((entry) => {
+          const allowed = compatible(entry);
+          const tooltip = !allowed
+            ? t(
+                'Enable its pool and choose a compatible item category.',
+                'Включите пул и выберите совместимую категорию предмета.',
+              )
+            : full
+              ? t(
+                  'Rarity limit reached.',
+                  'Достигнут предел для этой редкости.',
+                )
+              : t('Add', 'Добавить');
+          return (
+            <EffectRow key={entry.id} entry={entry}>
+              <Button
+                icon="plus"
+                tooltip={tooltip}
+                disabled={!allowed || full}
+                onClick={() => onAdd(entry.id)}
+              />
+            </EffectRow>
+          );
+        })}
+        {available.length === 0 && (
+          <Box color="label">{t('No matching entries', 'Совпадений нет')}</Box>
+        )}
+      </Box>
+    </Section>
+  );
+}
+
+function EffectRow({ entry, children }) {
+  return (
+    <Stack mb={0.75} align="start">
+      <Stack.Item grow>
+        <Box bold>{entry.name}</Box>
+        <Box color="label" fontSize={0.9}>
+          {entry.desc}
+        </Box>
+        <Box color="label" fontSize={0.8}>
+          {[entry.trigger, entry.tag].filter(Boolean).join(' · ')}
+        </Box>
+      </Stack.Item>
+      <Stack.Item>{children}</Stack.Item>
+    </Stack>
+  );
+}
+
+function VisualSection({ data, act, t }) {
+  const { effects, settings } = data;
+  const set = (key, value) => act('set_setting', { key, value });
+  const hasMorph = effects.includes(data.morphEffect);
+  const hasPhrase = effects.includes(data.whisperEffect);
+  const hasGrowth = data.growthEffects.some((id) => effects.includes(id));
+  const hasHeight = effects.includes(data.heightEffect);
+  const organSizes = [
+    ['chest', t('Breasts', 'Грудь')],
+    ['belly', t('Belly', 'Живот')],
+    ['butt', t('Buttocks', 'Ягодицы')],
+  ];
+  return (
+    <>
+      <EffectNumbersSection data={data} act={act} t={t} />
+      <Section title={t('Appearance', 'Внешний вид')}>
+        <LabeledList>
+          <LabeledList.Item label={t('Mask', 'Маска')}>
+            <VisualDropdown
+              choices={masks}
+              current={data.visual_mask}
+              onChange={(value) => act('set_mask', { value })}
+              t={t}
+            />
+            <Button
+              ml={1}
+              icon="dice"
+              tooltip={t(
+                'Sparks are chosen manually.',
+                'Искры выбираются вручную.',
+              )}
+              onClick={() => act('roll_mask')}
+            >
+              {t('Roll a mask', 'Случайная маска')}
+            </Button>
+            <Button
+              icon="eye"
+              disabled={!data.targetName}
+              onClick={() => act('preview_mask')}
+            >
+              {t('Preview mask', 'Проверить маску')}
+            </Button>
+            {data.visual_mask === 11 && (
+              <Box mt={0.5} color="label">
+                {t(...masks[data.autoMask])}
+              </Box>
+            )}
+          </LabeledList.Item>
+          <LabeledList.Item label={t('Color #RRGGBB', 'Цвет #RRGGBB')}>
+            <TextField
+              key={data.mask_color || 'auto'}
+              value={data.mask_color || ''}
+              onSave={(value) => act('set_color', { value })}
+              maxLength={7}
+              t={t}
+            />
+            <Button
+              mt={0.5}
+              selected={!data.mask_color}
+              onClick={() => act('set_color', { value: '' })}
+            >
+              {t('Use the first effect’s color', 'Цвет первого эффекта')}
+            </Button>
+          </LabeledList.Item>
+        </LabeledList>
+      </Section>
+      <Section title={t('Activation animation', 'Анимация активации')}>
+        <LabeledList>
+          <LabeledList.Item label={t('Animation', 'Анимация')}>
+            <VisualDropdown
+              choices={activationStyles}
+              current={settings.activation_style}
+              onChange={(value) => set('activation_style', value)}
+              t={t}
+            />
+            <Button
+              ml={1}
+              icon="play"
+              disabled={!settings.activation_style}
+              onClick={() => act('preview_activation')}
+            >
+              {t('Play preview', 'Проверить анимацию')}
+            </Button>
+            {settings.activation_style === 8 && (
+              <Box mt={0.5} color="label">
+                {t(...activationStyles[data.autoActivation])}
+              </Box>
+            )}
+            <Box mt={0.5} color="label">
+              {t(
+                'Manual activation shows the animation on the wearer and recipients.',
+                'При ручной активации анимацию видно на носителе и получателях эффекта.',
+              )}
+            </Box>
+          </LabeledList.Item>
+          <LabeledList.Item label={t('Spell visuals', 'Визуалы заклинаний')}>
+            <VisualDropdown
+              choices={spellVisibilityModes}
+              current={settings.spell_visibility ?? 0}
+              onChange={(value) => set('spell_visibility', value)}
+              t={t}
+            />
+          </LabeledList.Item>
+        </LabeledList>
+      </Section>
+      {effects.includes(data.storyEffect) && (
+        <Section title={t('Item’s Memory', 'Память предмета')}>
+          <TextField
+            key={settings.story_text}
+            multiline
+            value={settings.story_text}
+            onSave={(value) => set('story_text', value)}
+            maxLength={600}
+            t={t}
+          />
+        </Section>
+      )}
+      <Section title={t('ERP settings', 'Настройки ЕРП')}>
+        <Box mb={1} color="label">
+          {t(
+            'Intimate Artifact Magic is opt-in for every participant. Shared effects also respect the target’s incoming magic preference.',
+            'Каждый участник включает согласие на интимную магию артефактов. Совместные эффекты также учитывают настройку входящей магии у цели.',
+          )}
+        </Box>
+        {!(hasMorph || hasPhrase || hasGrowth || hasHeight) ? (
+          <Box color="label">
+            {t(
+              'Select a morph or a code phrase effect to edit its parameters.',
+              'Выберите морф или свойство с кодовой фразой, чтобы настроить его параметры.',
+            )}
+          </Box>
+        ) : (
+          <LabeledList>
+            {hasMorph &&
+              organSizes.map(([key, label]) => (
+                <SizeField
+                  key={key}
+                  label={label}
+                  limits={data.organLimits[key]}
+                  value={settings[`${key}_size`]}
+                  onChange={(value) => set(`${key}_size`, value)}
+                />
+              ))}
+            {hasGrowth && (
+              <SizeField
+                label={t('Base growth', 'Базовая прибавка')}
+                limits={[1, data.growthLimit]}
+                value={settings.growth}
+                onChange={(value) => set('growth', value)}
+              />
+            )}
+            {hasHeight && (
+              <LabeledList.Item
+                label={t('Height multiplier', 'Множитель роста')}
+              >
+                <NumberInput
+                  width={7}
+                  value={settings.height}
+                  minValue={data.heightLimits[0]}
+                  maxValue={data.heightLimits[1]}
+                  step={0.05}
+                  unit="×"
+                  onChange={(value) => set('height', value)}
+                />
+              </LabeledList.Item>
+            )}
+            {hasPhrase && (
+              <LabeledList.Item label={t('Code phrase', 'Кодовая фраза')}>
+                <TextField
+                  key={settings.whisper_word}
+                  value={settings.whisper_word}
+                  onSave={(value) => set('whisper_word', value)}
+                  maxLength={36}
+                  t={t}
+                />
+              </LabeledList.Item>
+            )}
+          </LabeledList>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function PresetsSection({ data, act, t }) {
+  const [name, setName] = useState('');
+  const presetName = name.trim();
+  const exists = data.presets.some((preset) => preset.name === presetName);
+  const disabled = !data.valid || !data.presetsReadable || !presetName;
+  const save = () => act('save_preset', { name: presetName });
+  return (
+    <>
+      <Section title={t('Global rules', 'Общие настройки')}>
+        <LabeledList>
+          <LabeledList.Item label={t('Crafting and loot', 'Крафт и добыча')}>
+            <Button.Checkbox
+              checked={!!data.craftingEnabled}
+              onClick={() =>
+                act('set_crafting', { enabled: Number(!data.craftingEnabled) })
+              }
+            >
+              {t('Allow crafting', 'Разрешить крафт')}
+            </Button.Checkbox>
+            <Button.Checkbox
+              checked={!!data.lootEnabled}
+              onClick={() =>
+                act('set_loot', { enabled: Number(!data.lootEnabled) })
+              }
+            >
+              {t('Generate in loot', 'Создавать в добыче')}
+            </Button.Checkbox>
+          </LabeledList.Item>
+          <LabeledList.Item
+            label={t('Chance per loot item', 'Шанс на предмет добычи')}
+          >
+            <NumberInput
+              width={6}
+              value={data.lootChance}
+              minValue={0.5}
+              maxValue={1.5}
+              step={0.01}
+              unit="%"
+              onChange={(value) => act('set_loot_chance', { value })}
+            />
+          </LabeledList.Item>
+        </LabeledList>
+      </Section>
+      <Section title={t('Save current design', 'Сохранить текущий артефакт')}>
+        {!data.presetsReadable && (
+          <NoticeBox danger>
+            {t(
+              'The preset file is unavailable for writing.',
+              'Файл пресетов недоступен для записи.',
+            )}
+          </NoticeBox>
+        )}
+        <Stack>
+          <Stack.Item grow>
+            <Input
+              fluid
+              placeholder={t('Preset name', 'Имя пресета')}
+              value={name}
+              onChange={setName}
+              maxLength={64}
+            />
+          </Stack.Item>
+          <Stack.Item>
+            {exists ? (
+              <Button.Confirm
+                icon="save"
+                disabled={disabled}
+                confirmContent={t('Overwrite', 'Перезаписать')}
+                onClick={save}
+              >
+                {t('Save artifact', 'Сохранить артефакт')}
+              </Button.Confirm>
+            ) : (
+              <Button icon="save" disabled={disabled} onClick={save}>
+                {t('Save artifact', 'Сохранить артефакт')}
+              </Button>
+            )}
+          </Stack.Item>
+        </Stack>
+      </Section>
+      <Section title={t('Saved presets', 'Сохранённые пресеты')}>
+        {data.presets.length === 0 && (
+          <Box color="label">
+            {t('No saved presets', 'Сохранённых пресетов нет')}
+          </Box>
+        )}
+        {data.presets.map((preset) => (
+          <Stack key={preset.name} align="center" mb={1}>
+            <Stack.Item grow>
+              <Box bold>{preset.name}</Box>
+              <Box color="label">
+                {t(...rarities[preset.rarity - 1])} · {preset.itemType}
+              </Box>
+            </Stack.Item>
+            <Stack.Item>
+              <Button onClick={() => act('load_preset', { name: preset.name })}>
+                {t('Load', 'Загрузить')}
+              </Button>
+              <Button.Confirm
+                disabled={!preset.canApply}
+                confirmContent={t('Replace properties', 'Заменить свойства')}
+                onClick={() => act('apply_preset', { name: preset.name })}
+              >
+                {t('Apply', 'Применить')}
+              </Button.Confirm>
+              <Button
+                disabled={!data.canSpawn}
+                onClick={() => act('spawn_preset', { name: preset.name })}
+              >
+                {t('Spawn', 'Создать')}
+              </Button>
+              <Button.Confirm
+                icon="trash"
+                color="bad"
+                confirmContent={t('Delete preset', 'Удалить пресет')}
+                onClick={() => act('delete_preset', { name: preset.name })}
+              >
+                {t('Delete', 'Удалить')}
+              </Button.Confirm>
+            </Stack.Item>
+          </Stack>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+function EffectNumbersSection({ data, act, t }) {
+  return (
+    <Section
+      title={t('Effect numbers', 'Числа свойств')}
+      buttons={
+        <Button
+          icon="dice"
+          disabled={!data.effectNumbers.length}
+          onClick={() => act('roll_effect_numbers')}
+        >
+          {t('Reroll numbers', 'Перебросить числа')}
+        </Button>
+      }
+    >
+      {data.effectNumbers.length === 0 && (
+        <Box color="label">
+          {t(
+            'Select an effect with numeric parameters.',
+            'Выберите свойство с числовыми параметрами.',
+          )}
+        </Box>
+      )}
+      {data.effectNumbers.map((effect) => (
+        <Section title={effect.name} key={effect.id}>
+          <LabeledList>
+            {effect.fields.map((field) => {
+              const setValue = (value) =>
+                act('set_effect_number', {
+                  id: effect.id,
+                  field: field.id,
+                  value,
+                });
+              return (
+                <LabeledList.Item key={field.id} label={field.label}>
+                  <NumberInput
+                    width={7}
+                    value={field.value ?? field.min}
+                    minValue={field.min}
+                    maxValue={field.max}
+                    step={1}
+                    onChange={setValue}
+                  />
+                  <Button
+                    ml={1}
+                    selected={field.value == null}
+                    onClick={() => setValue(null)}
+                  >
+                    {t('Roll on creation', 'Бросок при создании')} {field.min}–
+                    {field.rollMax}
+                  </Button>
+                </LabeledList.Item>
+              );
+            })}
+          </LabeledList>
+        </Section>
+      ))}
+    </Section>
+  );
+}
+
+function VisualDropdown({ choices, current, onChange, t }) {
+  const labels = Object.entries(choices).map(([id, names]) => [
+    Number(id),
+    t(...names),
+  ]);
+  return (
+    <Dropdown
+      options={labels.map(([, label]) => label)}
+      selected={t(...choices[current])}
+      onSelected={(choice) =>
+        onChange(labels.find(([, label]) => label === choice)[0])
+      }
+      width={16}
+    />
+  );
+}
+
+function TextField({ value, onSave, width, maxLength, multiline, t }) {
+  const [draft, setDraft] = useState(value);
+  const save = () => onSave(draft);
+  return (
+    <Stack>
+      <Stack.Item grow>
+        {multiline ? (
+          <TextArea
+            value={draft}
+            onChange={setDraft}
+            height={7}
+            maxLength={maxLength}
+          />
+        ) : (
+          <Input
+            width={width}
+            value={draft}
+            onChange={setDraft}
+            onEnter={save}
+            maxLength={maxLength}
+          />
+        )}
+      </Stack.Item>
+      <Stack.Item>
+        <Button icon="check" disabled={draft === value} onClick={save}>
+          {t('Apply', 'Применить')}
+        </Button>
+      </Stack.Item>
+    </Stack>
+  );
+}
+
+function IndexedDropdown({ options, current, onChange }) {
+  return (
+    <Dropdown
+      options={options}
+      selected={options[current - 1]}
+      onSelected={(option) => onChange(options.indexOf(option) + 1)}
+      width={16}
+    />
+  );
+}
+
+function SizeField({ label, limits: [min, max], value, onChange }) {
+  const options = Array.from({ length: max - min + 1 }, (_, index) =>
+    String(index + min),
+  );
+  return (
+    <LabeledList.Item label={label}>
+      <Dropdown
+        options={options}
+        selected={String(value)}
+        onSelected={(option) => onChange(Number(option))}
+        width={5}
+      />
+    </LabeledList.Item>
+  );
+}

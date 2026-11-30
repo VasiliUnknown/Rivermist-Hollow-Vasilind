@@ -252,21 +252,23 @@
 		amount *= living_parent.get_orgasm_speed_multiplier()
 	return set_orgasm_prog(source, orgasm_progress + amount)
 
-/datum/component/arousal/proc/set_arousal(datum/source, amount)
+/datum/component/arousal/proc/set_arousal(datum/source, amount, previous_arousal = null)
+	previous_arousal = isnull(previous_arousal) ? arousal : previous_arousal
 	if(amount > arousal)
 		last_arousal_increase_time = world.time
 	arousal = clamp(amount, 0, MAX_AROUSAL)
 	update_arousal_effects()
 	if(isliving(parent))
-		SEND_SIGNAL(parent, COMSIG_SEX_AROUSAL_CHANGED)
+		SEND_SIGNAL(parent, COMSIG_SEX_AROUSAL_CHANGED, arousal - previous_arousal)
 	return arousal
 
 /datum/component/arousal/proc/adjust_arousal(datum/source, amount)
 	if(arousal_frozen)
 		return arousal
+	var/previous_arousal = arousal
 	if(arousal > 0)
 		arousal *= arousal_multiplier
-	return set_arousal(source, arousal + amount)
+	return set_arousal(source, arousal + amount, previous_arousal)
 
 /datum/component/arousal/proc/freeze_arousal(datum/source, freeze_state = null)
 	if(freeze_state == null)

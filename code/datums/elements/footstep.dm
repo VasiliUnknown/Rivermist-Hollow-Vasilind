@@ -97,6 +97,8 @@
 	var/list/prepared_steps = prepare_step(source)
 	if(!prepared_steps)
 		return
+	if(artifact_play_heavy_step(source, prepared_steps))
+		return
 
 	if(isfile(footstep_sounds) || istext(footstep_sounds))
 		playsound(source_loc, footstep_sounds, volume, falloff_distance = 1, vary = sound_vary)
@@ -130,6 +132,8 @@
 
 	var/list/prepared_steps = prepare_step(source)
 	if(!prepared_steps)
+		return
+	if(artifact_play_heavy_step(source, prepared_steps))
 		return
 
 	//cache for sanic speed (lists are references anyways)
