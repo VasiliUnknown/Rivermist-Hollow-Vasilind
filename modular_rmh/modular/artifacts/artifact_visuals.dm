@@ -348,7 +348,7 @@
 
 /proc/artifact_spell_visual_profile(visual_type)
 	RETURN_TYPE(/datum/artifact_spell_profile)
-	var/static/datum/artifact_spell_profile/profiles = list(
+	var/static/list/profiles = list(
 		/datum/artifact_effect/arcane/missile = new /datum/artifact_spell_profile("darts", 'icons/obj/projectiles.dmi', "magicmd", "#A197FF", 5),
 		/datum/artifact_effect/arcane/shield = new /datum/artifact_spell_profile("ward", ARTIFACT_VFX_ICON, "shield_gas", "#9EDBFF", 8),
 		/datum/artifact_effect/arcane/burning_hands = new /datum/artifact_spell_profile("cone", 'icons/effects/fire.dmi', "2", "#FFC177", 7),

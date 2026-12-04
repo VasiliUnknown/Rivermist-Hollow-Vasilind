@@ -668,7 +668,7 @@
 		return FALSE
 	clear_artifact_spell_visuals(cloud_visuals)
 	cloud_visuals = play_spell_visual(type, user, center, radius = number("radius"), lifetime = duration("poison_seconds"))
-	for(var/mob/living/nearby in view(number("radius"), center))
+	for(var/mob/living/nearby in dview(number("radius"), center))
 		if(nearby != user)
 			add_condition(nearby, "poison", duration("poison_seconds"), number("tick_damage"), 1, 1 SECONDS)
 	return TRUE
