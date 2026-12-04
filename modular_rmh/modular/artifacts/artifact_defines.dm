@@ -18,6 +18,7 @@ GLOBAL_VAR_INIT(artifact_following, FALSE)
 	var/progress = (artifact_roll_ceiling(rarity) - ARTIFACT_MIN_ROLLED_NUMBER) / (ARTIFACT_MAX_ROLLED_NUMBER - ARTIFACT_MIN_ROLLED_NUMBER)
 	return round(ARTIFACT_MIN_ACTIVATION_SECONDS + (ARTIFACT_MAX_ACTIVATION_SECONDS - ARTIFACT_MIN_ACTIVATION_SECONDS) * progress + 0.5)
 
+/// Entries may also specify a legacy preset key and a minimum roll.
 /// Localized field labels and domain limits. The generation limit is also bounded by rarity.
 /proc/artifact_parameter_catalog()
 	var/static/list/parameters = list(
@@ -41,15 +42,22 @@ GLOBAL_VAR_INIT(artifact_following, FALSE)
 		"volume" = list("Sound volume", "Громкость", 100),
 		"arousal" = list("Sensory intensity", "Интенсивность ощущения", 100),
 		"temperature" = list("Temperature change", "Изменение температуры", 5),
-		"nutrition" = list("Extra nutrition drain per second", "Доп. расход сытости в секунду", 10),
+		"tick_nutrition" = list("Nutrition per second", "Расход сытости в секунду", 2, "nutrition", 1),
+		"tick_damage" = list("Toxin per second per dose", "Токсины в секунду за дозу", 3, "damage", 1),
+		"poison_stacks" = list("Maximum venom doses", "Максимум доз яда", 3, "stacks"),
+		"poison_seconds" = list("Poison duration (s)", "Длительность отравления (с)", 12, "duration"),
+		"control_seconds" = list("Control duration (s)", "Длительность контроля (с)", ARTIFACT_MAX_CONTROL_SECONDS, "duration"),
 	)
 	return parameters
+
+/proc/artifact_parameter_min(list/definition)
+	return length(definition) >= 5 ? definition[5] : ARTIFACT_MIN_ROLLED_NUMBER
 
 /proc/artifact_parameter_value(list/definition, value)
 	if(istext(value))
 		value = text2num(value)
 	if(isnum(value))
-		return clamp(round(value + 0.5), ARTIFACT_MIN_ROLLED_NUMBER, definition[3])
+		return clamp(round(value + 0.5), artifact_parameter_min(definition), definition[3])
 
 /proc/artifact_parameter_fields(datum/artifact_effect/entry)
 	var/names = initial(entry.numeric_fields)
@@ -69,9 +77,14 @@ GLOBAL_VAR_INIT(artifact_following, FALSE)
 		var/list/values = list()
 		for(var/field in fields)
 			var/list/definition = catalog[field]
-			var/value = islist(explicit_numbers) ? artifact_parameter_value(definition, explicit_numbers[field]) : null
+			var/value
+			if(islist(explicit_numbers))
+				var/raw = explicit_numbers[field]
+				if(isnull(raw) && length(definition) >= 4)
+					raw = explicit_numbers[definition[4]]
+				value = artifact_parameter_value(definition, raw)
 			if(isnull(value) && ceiling)
-				value = rand(ARTIFACT_MIN_ROLLED_NUMBER, min(ceiling, definition[3]))
+				value = rand(artifact_parameter_min(definition), min(ceiling, definition[3]))
 			if(!isnull(value))
 				values[field] = value
 		if(length(values))

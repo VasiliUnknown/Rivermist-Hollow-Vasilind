@@ -82,7 +82,7 @@
 	allowed_categories = ARTIFACT_CAT_WEAPON
 
 /datum/artifact_effect/ice/root
-	numeric_fields = "duration percent"
+	numeric_fields = "control_seconds percent"
 	abstract = FALSE
 	name = "Мёрзлая хватка"
 	summary = "Задерживает противника на месте"
@@ -94,8 +94,9 @@
 /datum/artifact_effect/ice/root/on_trigger(event, mob/living/user, mob/living/target)
 	if(!artifact_living_target(target))
 		return FALSE
-	target.Immobilize(duration())
-	return add_condition(target, "vulnerability", duration(), 1 + percent())
+	if(!artifact_apply_control(target, ARTIFACT_CONTROL_ROOT, duration("control_seconds")))
+		return FALSE
+	return add_condition(target, "vulnerability", duration("control_seconds"), 1 + percent())
 
 /datum/artifact_effect/ice/chill
 	numeric_fields = "duration percent"
@@ -152,7 +153,7 @@
 			return TRUE
 
 /datum/artifact_effect/lightning/shock
-	numeric_fields = "duration stamina"
+	numeric_fields = "control_seconds stamina"
 	abstract = FALSE
 	name = "Сбивающий разряд"
 	summary = "Валит с ног и утомляет"
@@ -164,12 +165,12 @@
 /datum/artifact_effect/lightning/shock/on_trigger(event, mob/living/user, mob/living/target)
 	if(!artifact_living_target(target))
 		return FALSE
-	target.Knockdown(duration())
+	artifact_apply_control(target, ARTIFACT_CONTROL_KNOCKDOWN, duration("control_seconds"))
 	target.adjust_stamina(number("stamina"))
 	return TRUE
 
 /datum/artifact_effect/lightning/pierce
-	numeric_fields = "damage stamina duration"
+	numeric_fields = "damage stamina control_seconds"
 	abstract = FALSE
 	name = "Дуговой прожиг"
 	summary = "Прожигает броню"
@@ -186,7 +187,7 @@
 			if(!artifact_is_metal(gear))
 				continue
 			target.adjust_stamina(number("stamina"))
-			target.changeNext_move(duration())
+			artifact_apply_control(target, ARTIFACT_CONTROL_DELAY, duration("control_seconds"))
 			break
 	note_activation_recipient(target)
 	return TRUE
@@ -198,7 +199,7 @@
 	events = ARTIFACT_HIT
 
 /datum/artifact_effect/gravity/repel
-	numeric_fields = "distance duration"
+	numeric_fields = "distance control_seconds"
 	abstract = FALSE
 	name = "Гравитационный толчок"
 	summary = "Отталкивает противника"
@@ -208,7 +209,7 @@
 	desc_en = "A hit pushes the target back. An obstacle that ends the throw early knocks the target down."
 
 /datum/artifact_effect/gravity/repel/on_trigger(event, mob/living/user, mob/living/target)
-	return artifact_push(user, target, number("distance"), impact_effect = src, knockdown_time = duration())
+	return artifact_push(user, target, number("distance"), impact_effect = src, knockdown_time = duration("control_seconds"))
 
 /datum/artifact_effect/gravity/crush
 	numeric_fields = "duration percent"
@@ -224,7 +225,7 @@
 	return add_condition(target, "vulnerability", duration(), 1 + percent())
 
 /datum/artifact_effect/gravity/heavy_hit
-	numeric_fields = "damage duration"
+	numeric_fields = "damage control_seconds"
 	abstract = FALSE
 	name = "Свинцовый замах"
 	summary = "Усиливает тяжёлый удар"
@@ -245,7 +246,7 @@
 	if(!artifact_deal_damage(target, number("damage")))
 		return FALSE
 	if(artifact_living_target(target))
-		target.changeNext_move(duration())
+		artifact_apply_control(target, ARTIFACT_CONTROL_DELAY, duration("control_seconds"))
 		if(already_slowed)
 			artifact_push(user, target, 1)
 	note_activation_recipient(target)
@@ -334,13 +335,9 @@
 	desc_en = "Leaves a shallow bleeding wound on the target."
 
 /datum/artifact_effect/edge/bleed/on_trigger(event, mob/living/user, mob/living/target)
-	if(!iscarbon(target) || !artifact_living_target(target))
+	if(!iscarbon(target) || !artifact_deal_damage(target, number("damage"), BRUTE, BODY_ZONE_CHEST, cutting = TRUE))
 		return FALSE
-	var/mob/living/carbon/victim = target
-	var/obj/item/bodypart/part = victim.get_bodypart(BODY_ZONE_CHEST)
-	if(!part)
-		return FALSE
-	part.bodypart_attacked_by(BCLASS_CUT, number("damage"), user, BODY_ZONE_CHEST, pre_applied = TRUE, allow_minor_injury = TRUE)
+	note_activation_recipient(target)
 	return TRUE
 
 /datum/artifact_effect/edge/ethereal
@@ -469,7 +466,7 @@
 
 /datum/artifact_effect/sound/rally/on_trigger(event, mob/living/user)
 	for(var/mob/living/nearby in view(number("radius"), user))
-		if(nearby == user || user.faction_check_atom(nearby))
+		if(nearby == user || user.ai_targeting_ally_check(nearby, ignore_neutral = TRUE))
 			add_condition(nearby, "speed", duration(), -percent())
 	return TRUE
 
@@ -625,7 +622,7 @@
 	effect_color = "#8BC46D"
 
 /datum/artifact_effect/poison/dose
-	numeric_fields = "duration damage stacks"
+	numeric_fields = "poison_seconds tick_damage poison_stacks"
 	abstract = FALSE
 	name = "Накопление яда"
 	summary = "Отравляет несколькими дозами"
@@ -635,7 +632,7 @@
 	desc_en = "Poisons the target on hit. Repeated doses stack their periodic damage up to the artifact's limit."
 
 /datum/artifact_effect/poison/dose/on_trigger(event, mob/living/user, mob/living/target)
-	return add_condition(target, "poison", duration(), number("damage"), number("stacks"), 1 SECONDS)
+	return add_condition(target, "poison", duration("poison_seconds"), number("tick_damage"), number("poison_stacks"), 1 SECONDS)
 
 /datum/artifact_effect/poison/weakness
 	numeric_fields = "duration percent"
@@ -652,7 +649,7 @@
 
 /datum/artifact_effect/poison/cloud
 	automatic_spell_visual = FALSE
-	numeric_fields = "radius duration damage"
+	numeric_fields = "radius poison_seconds tick_damage"
 	abstract = FALSE
 	name = "Ядовитое облако"
 	summary = "Создаёт отравляющее облако"
@@ -670,10 +667,10 @@
 	if(!center)
 		return FALSE
 	clear_artifact_spell_visuals(cloud_visuals)
-	cloud_visuals = play_spell_visual(type, user, center, radius = number("radius"), lifetime = duration())
+	cloud_visuals = play_spell_visual(type, user, center, radius = number("radius"), lifetime = duration("poison_seconds"))
 	for(var/mob/living/nearby in view(number("radius"), center))
 		if(nearby != user)
-			add_condition(nearby, "poison", duration(), number("damage"), 1, 1 SECONDS)
+			add_condition(nearby, "poison", duration("poison_seconds"), number("tick_damage"), 1, 1 SECONDS)
 	return TRUE
 
 /datum/artifact_effect/poison/cloud/on_unequip(mob/living/user, obj/item/source)
@@ -759,7 +756,7 @@
 	events = ARTIFACT_USE
 
 /datum/artifact_effect/plant/bind
-	numeric_fields = "duration stamina"
+	numeric_fields = "control_seconds stamina"
 	abstract = FALSE
 	name = "Цепкая лоза"
 	summary = "Опутывает противника лозой"
@@ -776,7 +773,7 @@
 		return FALSE
 	if(user.z == target.z && get_dist(user, target) > 1)
 		artifact_push(user, target, 1, direction = get_dir(target, user), gentle = TRUE)
-	target.Immobilize(duration())
+	artifact_apply_control(target, ARTIFACT_CONTROL_ROOT, duration("control_seconds"))
 	if(!HAS_TRAIT(user, TRAIT_NOSTAMINA) && !HAS_TRAIT(target, TRAIT_NOSTAMINA))
 		var/drain = min(number("stamina"), user.stamina, target.maximum_stamina - target.stamina)
 		if(drain > 0)
@@ -947,7 +944,7 @@
 
 /datum/artifact_effect/wind/gust
 	automatic_spell_visual = FALSE
-	numeric_fields = "distance duration"
+	numeric_fields = "distance control_seconds"
 	abstract = FALSE
 	name = "Ураганный взмах"
 	summary = "Отбрасывает противника"
@@ -961,7 +958,7 @@
 /datum/artifact_effect/wind/gust/on_trigger(event, mob/living/user, mob/living/target)
 	var/turf/impact = get_turf(target)
 	var/direction = get_dir(user, target)
-	if(!artifact_push(user, target, number("distance"), impact_effect = src, knockdown_time = duration()))
+	if(!artifact_push(user, target, number("distance"), impact_effect = src, knockdown_time = duration("control_seconds")))
 		return FALSE
 	var/turf/end = impact
 	for(var/index in 1 to number("distance"))
@@ -984,7 +981,7 @@
 	aimed = TRUE
 
 /datum/artifact_effect/wind/tailwind/on_trigger(event, mob/living/user, mob/living/target)
-	if(!artifact_living_target(target) || (target != user && !user.faction_check_atom(target)))
+	if(!artifact_living_target(target) || (target != user && !user.ai_targeting_ally_check(target, ignore_neutral = TRUE)))
 		return FALSE
 	return add_condition(target, "speed", duration(), -percent())
 
@@ -1050,7 +1047,7 @@
 	return add_condition(user, "shield", duration(), number("guard") * successes)
 
 /datum/artifact_effect/mechanism/jam
-	numeric_fields = "duration"
+	numeric_fields = "control_seconds"
 	abstract = FALSE
 	name = "Заклинивающая скоба"
 	summary = "Мешает цели атаковать"
@@ -1063,7 +1060,8 @@
 /datum/artifact_effect/mechanism/jam/on_trigger(event, mob/living/user, mob/living/target)
 	if(!artifact_living_target(target) || user == target)
 		return FALSE
-	target.changeNext_move(duration())
+	if(!artifact_apply_control(target, ARTIFACT_CONTROL_DELAY, duration("control_seconds")))
+		return FALSE
 	target.stop_attack(FALSE)
 	return TRUE
 
@@ -1139,7 +1137,7 @@
 	aimed = TRUE
 
 /datum/artifact_effect/sweet/comfort/on_trigger(event, mob/living/user, mob/living/target)
-	if(!artifact_living_target(target) || (target != user && !user.faction_check_atom(target)))
+	if(!artifact_living_target(target) || (target != user && !user.ai_targeting_ally_check(target, ignore_neutral = TRUE)))
 		return FALSE
 	target.heal_overall_damage(number("healing"), number("burn"))
 	return TRUE
@@ -1374,7 +1372,7 @@
 	var/decline = artifact_localize(participant, "Отказаться", "Decline")
 	var/distance = get_dist(origin, destination)
 	var/static/list/russian_directions = list("north" = "на север", "south" = "на юг", "east" = "на восток", "west" = "на запад")
-	var/direction_name = lowertext(dir2text(direction))
+	var/direction_name = LOWER_TEXT(dir2text(direction))
 	var/message = artifact_localize(participant, "[user] предлагает переместить вас артефактом на [distance] кл. [russian_directions[direction_name]].", "[user] offers to shift you [distance] tiles [direction_name] with an artifact.")
 	if(tgui_alert(participant, message, localized_name(participant), list(decline, accept), timeout = 8 SECONDS) != accept)
 		return
@@ -1588,7 +1586,7 @@
 	return burst(user, target, number("radius"), number("damage"), BRUTE)
 
 /datum/artifact_effect/blast/wave
-	numeric_fields = "radius distance duration"
+	numeric_fields = "radius distance control_seconds"
 	abstract = FALSE
 	name = "Ударная волна"
 	summary = "Сбивает соседей с ног"
@@ -1601,7 +1599,7 @@
 	. = FALSE
 	for(var/mob/living/nearby in view(number("radius"), user))
 		if(nearby != user && artifact_push(user, nearby, number("distance")))
-			nearby.Knockdown(duration())
+			artifact_apply_control(nearby, ARTIFACT_CONTROL_KNOCKDOWN, duration("control_seconds"))
 			note_activation_recipient(nearby)
 			. = TRUE
 
@@ -1622,7 +1620,7 @@
 
 /datum/artifact_effect/music/chorus/on_trigger(event, mob/living/user)
 	for(var/mob/living/nearby in view(number("radius"), user))
-		if(nearby == user || user.faction_check_atom(nearby))
+		if(nearby == user || user.ai_targeting_ally_check(nearby, ignore_neutral = TRUE))
 			add_condition(nearby, "armor", duration(), number("guard"))
 	return TRUE
 
@@ -1742,6 +1740,7 @@
 	return ..()
 
 /mob/living/simple_animal/hostile/skeleton/artifact
+	loot = list()
 	name = "relic skeleton"
 	maxHealth = 35
 	health = 35
@@ -1750,7 +1749,7 @@
 	var/datum/weakref/owner_ref
 
 /mob/living/simple_animal/hostile/skeleton/artifact/Initialize(mapload, mob/user, lifespan = 20 SECONDS)
-	. = ..()
+	. = ..(mapload, user, FALSE)
 	if(artifact_living_target(user))
 		owner_ref = WEAKREF(user)
 		ADD_TRAIT(user, TRAIT_ARTIFACT_HAS_MINION, REF(src))
@@ -2061,12 +2060,24 @@
 
 /datum/artifact_effect/passive/damage/on_equip(mob/living/user, obj/item/source)
 	applied_bonus = number("damage")
-	source.force += applied_bonus
+	shift_force(source, applied_bonus)
 
 /datum/artifact_effect/passive/damage/on_unequip(mob/living/user, obj/item/source)
-	source.force -= applied_bonus
+	shift_force(source, -applied_bonus)
 	applied_bonus = 0
 	return ..()
+
+/// Keep the current grip and adjust only the force values actually used by that grip.
+/datum/artifact_effect/passive/damage/proc/shift_force(obj/item/source, amount)
+	var/datum/component/two_handed/grip = source.GetComponent(/datum/component/two_handed)
+	if(grip?.force_multiplier)
+		source.force += amount * (grip.wielded ? grip.force_multiplier : 1)
+		return
+	if(grip?.force_unwielded)
+		grip.force_unwielded += amount
+	if(grip?.force_wielded)
+		grip.force_wielded += amount
+	source.force += amount
 
 /datum/artifact_effect/passive/penetration
 	numeric_fields = "penetration"

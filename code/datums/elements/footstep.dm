@@ -82,6 +82,8 @@
 	. = list(HEELSTEP_MOB_HEEL = turf.heelstep, FOOTSTEP_MOB_SHOE = turf.footstep, FOOTSTEP_MOB_BAREFOOT = turf.barefootstep, FOOTSTEP_MOB_BEAST = turf.barefootstep, FOOTSTEP_MOB_HEAVY = turf.heavyfootstep, FOOTSTEP_MOB_METAL = turf.heavyfootstep, FOOTSTEP_MOB_CLAW = turf.clawfootstep, STEP_SOUND_PRIORITY = STEP_SOUND_NO_PRIORITY)
 	SEND_SIGNAL(source, COMSIG_MOB_PREPARE_STEP_SOUND, .) // Used to override shoe material before turf
 	SEND_SIGNAL(turf, COMSIG_TURF_PREPARE_STEP_SOUND, .)
+	if(SEND_SIGNAL(source, COMSIG_MOB_PLAY_PREPARED_STEP, .) & COMPONENT_HANDLED_FOOTSTEP)
+		return null
 	return .
 
 /datum/element/footstep/proc/play_simplestep(mob/living/source, atom/oldloc, direction, forced)
@@ -96,8 +98,6 @@
 
 	var/list/prepared_steps = prepare_step(source)
 	if(!prepared_steps)
-		return
-	if(artifact_play_heavy_step(source, prepared_steps))
 		return
 
 	if(isfile(footstep_sounds) || istext(footstep_sounds))
@@ -132,8 +132,6 @@
 
 	var/list/prepared_steps = prepare_step(source)
 	if(!prepared_steps)
-		return
-	if(artifact_play_heavy_step(source, prepared_steps))
 		return
 
 	//cache for sanic speed (lists are references anyways)

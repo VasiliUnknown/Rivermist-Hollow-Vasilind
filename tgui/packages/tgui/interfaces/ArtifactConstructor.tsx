@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   Box,
   Button,
@@ -16,7 +16,91 @@ import {
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
 
-const rarities = [
+type Translation = [english: string, russian: string];
+type Translate = (...text: Translation) => string;
+type Choices = Record<number, Translation>;
+type Option = [id: number, label: string];
+type Limits = [min: number, max: number];
+type Organ = 'chest' | 'belly' | 'butt';
+type CatalogEntry = {
+  id: string;
+  name: string;
+  alternateName: string;
+  desc: string;
+  trigger: string;
+  tag: string;
+  pool: number;
+  categories: number;
+};
+type NumericField = {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  rollMax: number;
+  value: number | null;
+};
+type Settings = Record<`${Organ}_size`, number> & {
+  activation_style: number;
+  spell_visibility: number;
+  cooldown_seconds: number;
+  growth: number;
+  height: number;
+  story_text: string;
+  whisper_word: string;
+};
+type Data = {
+  language: string;
+  category: number;
+  item_type: string;
+  rarity: number;
+  pool_flags: number;
+  visual_mask: number;
+  mask_color: string | null;
+  settings: Settings;
+  targetName: string | null;
+  targetType: string | null;
+  status: string | null;
+  error: number;
+  valid: number;
+  canApply: number;
+  canSpawn: number;
+  effects: string[];
+  debuffs: string[];
+  effectCatalog: CatalogEntry[];
+  debuffCatalog: CatalogEntry[];
+  effectNumbers: { id: string; name: string; fields: NumericField[] }[];
+  autoActivation: number;
+  autoCooldownMax: number;
+  autoMask: number;
+  cooldownLimits: Limits;
+  rollCeiling: number;
+  organLimits: Record<Organ, Limits>;
+  growthLimit: number;
+  heightLimits: Limits;
+  growthEffects: string[];
+  heightEffect: string;
+  morphEffect: string;
+  storyEffect: string;
+  whisperEffect: string;
+  presets: {
+    name: string;
+    rarity: number;
+    itemType: string;
+    canApply: number;
+  }[];
+  presetsReadable: number;
+  craftingEnabled: number;
+  lootEnabled: number;
+  lootChance: number;
+};
+type SectionProps = {
+  data: Data;
+  act: ReturnType<typeof useBackend<Data>>['act'];
+  t: Translate;
+};
+
+const rarities: Translation[] = [
   ['Common', 'Обычный'],
   ['Uncommon', 'Необычный'],
   ['Rare', 'Редкий'],
@@ -25,7 +109,7 @@ const rarities = [
   ['Legendary', 'Легендарный'],
 ];
 
-const masks = {
+const masks: Choices = {
   0: ['None', 'Без маски'],
   1: ['Soot', 'Копоть'],
   2: ['Soft glow', 'Слабое свечение'],
@@ -39,13 +123,13 @@ const masks = {
   13: ['Item aura', 'Аура предмета'],
 };
 
-const spellVisibilityModes = {
+const spellVisibilityModes: Choices = {
   0: ['Hide until identified', 'Скрывать до опознания'],
   1: ['Always visible', 'Всегда видно'],
   2: ['Always hidden', 'Всегда невидимо'],
 };
 
-const activationStyles = {
+const activationStyles: Choices = {
   0: ['None', 'Без анимации'],
   1: ['Random on each use', 'Случайная при каждой активации'],
   2: ['Flash', 'Вспышка'],
@@ -64,14 +148,14 @@ const activationStyles = {
   16: ['Classic sparks', 'Классические искры'],
 };
 
-const pools = [
+const pools: [number, ...Translation][] = [
   [1, 'Combat', 'Боевой'],
   [2, 'Utility', 'Утилитарный'],
   [4, 'Chaos', 'Хаотичный'],
   [8, 'ERP', 'ЕРП'],
 ];
 
-const categories = [
+const categories: [number, ...Translation][] = [
   [1, 'Weapon', 'Оружие'],
   [2, 'Armor', 'Броня'],
   [4, 'Clothing', 'Одежда'],
@@ -88,9 +172,9 @@ const tabs = [
 ];
 
 export function ArtifactConstructor() {
-  const { act, data } = useBackend();
+  const { act, data } = useBackend<Data>();
   const [tab, setTab] = useState('base');
-  const t = (en, ru) => (data.language === 'ru' ? ru : en);
+  const t: Translate = (en, ru) => (data.language === 'ru' ? ru : en);
 
   return (
     <Window
@@ -119,7 +203,7 @@ export function ArtifactConstructor() {
   );
 }
 
-function TargetSection({ data, act, t }) {
+function TargetSection({ data, act, t }: SectionProps) {
   const valid = !!data.valid;
   return (
     <Section
@@ -174,7 +258,7 @@ function TargetSection({ data, act, t }) {
   );
 }
 
-function BaseSection({ data, act, t }) {
+function BaseSection({ data, act, t }: SectionProps) {
   const category = categories.find(([flag]) => flag === data.category);
   return (
     <Section title={t('Item and rarity', 'Предмет и редкость')}>
@@ -199,8 +283,8 @@ function BaseSection({ data, act, t }) {
           />
           <Box as="span" ml={1} color="label">
             {t(
-              `Up to ${data.rarity} effects. Numbers roll from 2 to ${data.rollCeiling}.`,
-              `До ${data.rarity} свойств. Броски чисел от 2 до ${data.rollCeiling}.`,
+              `Up to ${data.rarity} effects. Rarity roll ceiling: ${data.rollCeiling}.`,
+              `До ${data.rarity} свойств. Потолок броска редкости: ${data.rollCeiling}.`,
             )}
           </Box>
         </LabeledList.Item>
@@ -257,22 +341,22 @@ function BaseSection({ data, act, t }) {
   );
 }
 
-function EffectsSection({ data, act, t }) {
+function EffectsSection({ data, act, t }: SectionProps) {
   const [query, setQuery] = useState('');
   const [pool, setPool] = useState(-1);
   const [category, setCategory] = useState(0);
-  const poolOptions = [
+  const poolOptions: Option[] = [
     [-1, t('All pools', 'Все пулы')],
     [0, t('General distortions', 'Общие искажения')],
-    ...pools.map(([flag, en, ru]) => [flag, t(en, ru)]),
+    ...pools.map(([flag, en, ru]): Option => [flag, t(en, ru)]),
   ];
-  const categoryOptions = [
+  const categoryOptions: Option[] = [
     [0, t('This item', 'Этот предмет')],
     [63, t('All categories', 'Все категории')],
-    ...categories.map(([flag, en, ru]) => [flag, t(en, ru)]),
+    ...categories.map(([flag, en, ru]): Option => [flag, t(en, ru)]),
   ];
   const search = query.toLowerCase().trim().split(/\s+/);
-  const matches = (entry) => {
+  const matches = (entry: CatalogEntry) => {
     const text = [entry.name, entry.alternateName, entry.tag]
       .join(' ')
       .toLowerCase();
@@ -282,7 +366,7 @@ function EffectsSection({ data, act, t }) {
       search.every((term) => text.includes(term))
     );
   };
-  const compatible = (entry) =>
+  const compatible = (entry: CatalogEntry) =>
     !!(entry.categories & data.category) &&
     (!entry.pool || !!(entry.pool & data.pool_flags));
 
@@ -352,15 +436,24 @@ function EffectsSection({ data, act, t }) {
   );
 }
 
-function FilterDropdown({ options, value, onChange }) {
+function FilterDropdown({
+  options,
+  value,
+  onChange,
+}: {
+  options: Option[];
+  value: number;
+  onChange: (id: number) => void;
+}) {
   return (
     <Dropdown
       width={13}
       options={options.map(([, label]) => label)}
       selected={options.find(([id]) => id === value)?.[1]}
-      onSelected={(label) =>
-        onChange(options.find((option) => option[1] === label)[0])
-      }
+      onSelected={(label) => {
+        const option = options.find(([, name]) => name === label);
+        if (option) onChange(option[0]);
+      }}
     />
   );
 }
@@ -375,6 +468,16 @@ function EffectPicker({
   matches,
   compatible,
   t,
+}: {
+  title: string;
+  catalog: CatalogEntry[];
+  selected: string[];
+  maximum: number;
+  onAdd: (id: string) => void;
+  onRemove: (id: string) => void;
+  matches: (entry: CatalogEntry) => boolean;
+  compatible: (entry: CatalogEntry) => boolean;
+  t: Translate;
 }) {
   const available = catalog.filter(
     (entry) => !selected.includes(entry.id) && matches(entry),
@@ -428,7 +531,14 @@ function EffectPicker({
   );
 }
 
-function EffectRow({ entry, children }) {
+function EffectRow({
+  entry,
+  children,
+}: {
+  entry: Pick<CatalogEntry, 'name'> &
+    Partial<Pick<CatalogEntry, 'desc' | 'trigger' | 'tag'>>;
+  children: ReactNode;
+}) {
   return (
     <Stack mb={0.75} align="start">
       <Stack.Item grow>
@@ -445,14 +555,15 @@ function EffectRow({ entry, children }) {
   );
 }
 
-function VisualSection({ data, act, t }) {
+function VisualSection({ data, act, t }: SectionProps) {
   const { effects, settings } = data;
-  const set = (key, value) => act('set_setting', { key, value });
+  const set = (key: keyof Settings, value: string | number) =>
+    act('set_setting', { key, value });
   const hasMorph = effects.includes(data.morphEffect);
   const hasPhrase = effects.includes(data.whisperEffect);
   const hasGrowth = data.growthEffects.some((id) => effects.includes(id));
   const hasHeight = effects.includes(data.heightEffect);
-  const organSizes = [
+  const organSizes: [Organ, string][] = [
     ['chest', t('Breasts', 'Грудь')],
     ['belly', t('Belly', 'Живот')],
     ['butt', t('Buttocks', 'Ягодицы')],
@@ -629,7 +740,7 @@ function VisualSection({ data, act, t }) {
   );
 }
 
-function PresetsSection({ data, act, t }) {
+function PresetsSection({ data, act, t }: SectionProps) {
   const [name, setName] = useState('');
   const presetName = name.trim();
   const exists = data.presets.some((preset) => preset.name === presetName);
@@ -756,7 +867,7 @@ function PresetsSection({ data, act, t }) {
   );
 }
 
-function EffectNumbersSection({ data, act, t }) {
+function EffectNumbersSection({ data, act, t }: SectionProps) {
   return (
     <Section
       title={t('Effect numbers', 'Числа свойств')}
@@ -782,7 +893,7 @@ function EffectNumbersSection({ data, act, t }) {
         <Section title={effect.name} key={effect.id}>
           <LabeledList>
             {effect.fields.map((field) => {
-              const setValue = (value) =>
+              const setValue = (value: number | null) =>
                 act('set_effect_number', {
                   id: effect.id,
                   field: field.id,
@@ -816,24 +927,48 @@ function EffectNumbersSection({ data, act, t }) {
   );
 }
 
-function VisualDropdown({ choices, current, onChange, t }) {
-  const labels = Object.entries(choices).map(([id, names]) => [
-    Number(id),
-    t(...names),
-  ]);
+function VisualDropdown({
+  choices,
+  current,
+  onChange,
+  t,
+}: {
+  choices: Choices;
+  current: number;
+  onChange: (id: number) => void;
+  t: Translate;
+}) {
+  const labels = Object.entries(choices).map(
+    ([id, names]): Option => [Number(id), t(...names)],
+  );
   return (
     <Dropdown
       options={labels.map(([, label]) => label)}
       selected={t(...choices[current])}
-      onSelected={(choice) =>
-        onChange(labels.find(([, label]) => label === choice)[0])
-      }
+      onSelected={(choice) => {
+        const option = labels.find(([, label]) => label === choice);
+        if (option) onChange(option[0]);
+      }}
       width={16}
     />
   );
 }
 
-function TextField({ value, onSave, width, maxLength, multiline, t }) {
+function TextField({
+  value,
+  onSave,
+  width,
+  maxLength,
+  multiline,
+  t,
+}: {
+  value: string;
+  onSave: (text: string) => void;
+  width?: string;
+  maxLength?: number;
+  multiline?: boolean;
+  t: Translate;
+}) {
   const [draft, setDraft] = useState(value);
   const save = () => onSave(draft);
   return (
@@ -865,7 +1000,15 @@ function TextField({ value, onSave, width, maxLength, multiline, t }) {
   );
 }
 
-function IndexedDropdown({ options, current, onChange }) {
+function IndexedDropdown({
+  options,
+  current,
+  onChange,
+}: {
+  options: string[];
+  current: number;
+  onChange: (id: number) => void;
+}) {
   return (
     <Dropdown
       options={options}
@@ -876,7 +1019,17 @@ function IndexedDropdown({ options, current, onChange }) {
   );
 }
 
-function SizeField({ label, limits: [min, max], value, onChange }) {
+function SizeField({
+  label,
+  limits: [min, max],
+  value,
+  onChange,
+}: {
+  label: string;
+  limits: Limits;
+  value: number;
+  onChange: (size: number) => void;
+}) {
   const options = Array.from({ length: max - min + 1 }, (_, index) =>
     String(index + min),
   );

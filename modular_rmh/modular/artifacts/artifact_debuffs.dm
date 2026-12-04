@@ -130,7 +130,7 @@
 	return TRUE
 
 /datum/artifact_debuff/bitter
-	numeric_fields = "duration damage"
+	numeric_fields = "poison_seconds tick_damage"
 	abstract = FALSE
 	name = "Горький осадок"
 	desc = "При активации временно отравляет носителя."
@@ -140,7 +140,7 @@
 	events = ARTIFACT_USE
 
 /datum/artifact_debuff/bitter/on_trigger(event, mob/living/user)
-	return add_condition(user, "poison", duration(), number("damage"), 1, 1 SECONDS)
+	return add_condition(user, "poison", duration("poison_seconds"), number("tick_damage"), 1, 1 SECONDS)
 
 /datum/artifact_debuff/hollow
 	numeric_fields = "health"
@@ -371,7 +371,7 @@
 		. = TRUE
 
 /datum/artifact_debuff/sweet_craving
-	numeric_fields = "nutrition"
+	numeric_fields = "tick_nutrition"
 	abstract = FALSE
 	name = "Сладкая зависимость"
 	summary = "Ускоряет расход сытости"
@@ -395,7 +395,7 @@
 /datum/artifact_debuff/sweet_craving/proc/drain_nutrition(mob/living/carbon/user, seconds_per_tick)
 	SIGNAL_HANDLER
 	if(!HAS_TRAIT(user, TRAIT_NOHUNGER))
-		user.adjust_nutrition(-number("nutrition") * seconds_per_tick)
+		user.adjust_nutrition(-number("tick_nutrition") * seconds_per_tick)
 
 /datum/artifact_debuff/sweet_craving/proc/clear_hunger()
 	var/mob/living/carbon/user = hunger_owner?.resolve()
@@ -482,7 +482,7 @@
 	return TRUE
 
 /datum/artifact_debuff/stumble_miss
-	numeric_fields = "chance duration"
+	numeric_fields = "chance control_seconds"
 	abstract = FALSE
 	name = "Зеркальная неудача"
 	summary = "При промахе может нарушить равновесие"
@@ -495,7 +495,8 @@
 /datum/artifact_debuff/stumble_miss/on_trigger(event, mob/living/user)
 	if(!prob(number("chance")))
 		return FALSE
-	user.changeNext_move(duration())
+	if(!artifact_apply_control(user, ARTIFACT_CONTROL_DELAY, duration("control_seconds")))
+		return FALSE
 	to_chat(user, span_warning(artifact_localize(user, "Промах сбивает вас с шага.", "The miss makes you stumble.")))
 	return TRUE
 

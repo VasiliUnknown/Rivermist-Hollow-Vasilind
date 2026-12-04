@@ -156,7 +156,7 @@
 /datum/artifact_effect/arcane/bless/on_trigger(event, mob/living/user)
 	var/radius = number("radius")
 	for(var/mob/living/ally in view(radius, user))
-		if(ally == user || user.faction_check_atom(ally))
+		if(ally == user || user.ai_targeting_ally_check(ally, ignore_neutral = TRUE))
 			add_condition(ally, "guidance", duration(), percent())
 	return TRUE
 

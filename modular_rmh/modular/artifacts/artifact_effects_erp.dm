@@ -708,29 +708,19 @@
 		body.move_resist = (/datum/artifact_effect/erp/body/heavy in types) ? MOVE_FORCE_EXTREMELY_STRONG : MOVE_FORCE_WEAK
 	if(scale > 1 || body.move_resist > original_move_resist || added_organ_size >= 2)
 		step_volume = 0.85
-		RegisterSignal(body, COMSIG_MOB_PREPARE_STEP_SOUND, PROC_REF(on_prepare_step))
+		RegisterSignal(body, COMSIG_MOB_PLAY_PREPARED_STEP, PROC_REF(play_heavy_step))
 	body.regenerate_icons()
 
-/datum/artifact_body_snapshot/proc/on_prepare_step(mob/living/source, list/sounds)
+/datum/artifact_body_snapshot/proc/play_heavy_step(mob/living/source, list/sounds)
 	SIGNAL_HANDLER
 	if(world.time < next_heavy_step)
-		sounds[ARTIFACT_STEP_SOUND] = -1
-		return
-	next_heavy_step = world.time + 0.55 SECONDS
-	sounds[ARTIFACT_STEP_SOUND] = step_volume
-
-/// Called once after the native footstep code has checked stealth, stance and turf.
-/proc/artifact_play_heavy_step(mob/living/source, list/sounds)
-	var/volume = sounds[ARTIFACT_STEP_SOUND]
-	if(isnull(volume))
-		return FALSE
-	if(volume < 0)
-		return TRUE
+		return COMPONENT_HANDLED_FOOTSTEP
 	var/list/sample = GLOB.heavyfootstep[sounds[FOOTSTEP_MOB_HEAVY]] || GLOB.heavyfootstep[FOOTSTEP_GENERIC_HEAVY]
 	if(!length(sample))
-		return FALSE
-	playsound(get_turf(source), pick(sample[1]), min(sample[2] * volume, 85), TRUE, sample[3] - 2, falloff_distance = 1)
-	return TRUE
+		return NONE
+	next_heavy_step = world.time + 0.55 SECONDS
+	playsound(get_turf(source), pick(sample[1]), min(sample[2] * step_volume, 85), TRUE, sample[3] - 2, falloff_distance = 1)
+	return COMPONENT_HANDLED_FOOTSTEP
 
 /datum/artifact_body_snapshot/proc/apply_organ(mob/living/carbon/human/body, slot, organ_type, maximum, fixed_size, growth)
 	if(isnull(fixed_size) && !growth)
@@ -798,7 +788,7 @@
 			temporary.Remove(temporary.owner, special = TRUE)
 		qdel(temporary)
 	if(body)
-		UnregisterSignal(body, COMSIG_MOB_PREPARE_STEP_SOUND)
+		UnregisterSignal(body, COMSIG_MOB_PLAY_PREPARED_STEP)
 		if(gender_changed)
 			body.gender = original_gender
 		if(weight_changed)
@@ -842,6 +832,7 @@
 	var/datum/weakref/wearer_ref
 	var/datum/weakref/partner_ref
 	var/link_timer
+	var/list/last_sensation
 
 /datum/artifact_effect/erp/empathic_link/on_trigger(event, mob/living/user, mob/living/target)
 	if(target == user || !artifact_erp_allowed(target, user))
@@ -849,7 +840,9 @@
 	clear_link()
 	wearer_ref = WEAKREF(user)
 	partner_ref = WEAKREF(target)
+	last_sensation = list()
 	for(var/mob/living/participant in list(user, target))
+		last_sensation[WEAKREF(participant)] = artifact_arousal_level(participant)
 		RegisterSignal(participant, COMSIG_SEX_AROUSAL_CHANGED, PROC_REF(on_sensation))
 		RegisterSignal(participant, COMSIG_LIVING_ADJUSTED, PROC_REF(on_stamina))
 		RegisterSignal(participant, list(COMSIG_PARENT_QDELETING, COMSIG_LIVING_DEATH, COMSIG_MOB_LOGOUT, COMSIG_ARTIFACT_ERP_PREF_CHANGED), PROC_REF(on_link_lost))
@@ -866,6 +859,7 @@
 	var/mob/living/partner = partner_ref?.resolve()
 	wearer_ref = null
 	partner_ref = null
+	last_sensation = null
 	for(var/mob/living/participant in list(user, partner))
 		UnregisterSignal(participant, list(COMSIG_SEX_AROUSAL_CHANGED, COMSIG_LIVING_ADJUSTED, COMSIG_PARENT_QDELETING, COMSIG_LIVING_DEATH, COMSIG_MOB_LOGOUT, COMSIG_ARTIFACT_ERP_PREF_CHANGED))
 
@@ -873,8 +867,12 @@
 	SIGNAL_HANDLER
 	clear_link()
 
-/datum/artifact_effect/erp/empathic_link/proc/on_sensation(mob/living/source, delta)
+/datum/artifact_effect/erp/empathic_link/proc/on_sensation(mob/living/source)
 	SIGNAL_HANDLER
+	var/datum/weakref/participant = WEAKREF(source)
+	var/current = artifact_arousal_level(source)
+	var/delta = current - last_sensation[participant]
+	last_sensation[participant] = current
 	if(delta > 0)
 		share_change(source, delta, FALSE)
 

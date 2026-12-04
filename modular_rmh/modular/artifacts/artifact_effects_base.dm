@@ -321,7 +321,7 @@
 		return
 	switch(kind)
 		if("poison")
-			artifact_deal_damage(target, strength * stacks, TOX)
+			artifact_deal_damage(target, min(strength * stacks, ARTIFACT_MAX_POISON_PER_TICK), TOX)
 		if("regeneration")
 			target.heal_overall_damage(strength, strength)
 	if(!QDELETED(src) && world.time + tick_interval < end_time)
@@ -405,7 +405,42 @@
 	if(fired_from && shooter && amount > 0)
 		SEND_SIGNAL(fired_from, COMSIG_ARTIFACT_PROJECTILE_DAMAGE, shooter, victim, amount, damage_type)
 
+/// Shared by every artifact on this victim, including delayed throw impacts.
+/proc/artifact_apply_control(mob/living/target, kind, requested_time)
+	if(!artifact_living_target(target) || world.time < target.artifact_control_ready_at)
+		return FALSE
+	var/control_time = min(requested_time, ARTIFACT_MAX_CONTROL_SECONDS SECONDS)
+	var/datum/status_effect/incapacitating/status
+	switch(kind)
+		if(ARTIFACT_CONTROL_ROOT)
+			status = target.Immobilize(control_time)
+			if(!status)
+				return FALSE
+		if(ARTIFACT_CONTROL_KNOCKDOWN)
+			status = target.Knockdown(control_time)
+			if(!status)
+				return FALSE
+		if(ARTIFACT_CONTROL_DELAY)
+			var/previous = target.next_move
+			target.changeNext_move(control_time)
+			// Critical condition and action-speed modifiers may multiply the delay.
+			target.next_move = max(previous, min(target.next_move, world.time + control_time))
+			if(target.next_move <= previous)
+				return FALSE
+		else
+			return FALSE
+	if(status && status.duration == world.time + control_time)
+		addtimer(CALLBACK(status, TYPE_PROC_REF(/datum/status_effect/incapacitating, expire_artifact_control)), control_time)
+	target.artifact_control_ready_at = world.time + control_time + ARTIFACT_CONTROL_RECOVERY
+	return TRUE
+
+/// Native non-ticking stuns are swept every two seconds. End ours on time unless another source extended it.
+/datum/status_effect/incapacitating/proc/expire_artifact_control()
+	if(duration != -1 && duration <= world.time)
+		qdel(src)
+
 /mob/living
+	var/tmp/artifact_control_ready_at = 0
 	var/tmp/artifact_bypass_temporary_guard = FALSE
 
 /// Called by native damage after armor. The list lets independent sources compose their changes.
@@ -538,7 +573,7 @@
 	if(!IS_WEAKREF_OF(throw_ref, throwing))
 		return
 	if(obstacle?.density && !ismob(obstacle) && throwing.dist_travelled < throwing.maxrange && artifact_living_target(target))
-		target.Knockdown(strength)
+		artifact_apply_control(target, ARTIFACT_CONTROL_KNOCKDOWN, strength)
 	qdel(src)
 
 /datum/artifact_condition/proc/on_mimic_hit(mob/living/target)

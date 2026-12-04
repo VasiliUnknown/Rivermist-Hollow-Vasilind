@@ -65,7 +65,7 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 
 /proc/artifact_valid_choices(list/chosen, list/eligible)
 	var/list/seen = list()
-	for(var/path as anything in chosen)
+	for(var/path in chosen)
 		if((path in seen) || !(path in eligible))
 			return FALSE
 		seen += path
@@ -73,7 +73,7 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 
 /proc/artifact_paths(list/raw_paths)
 	var/list/paths = list()
-	for(var/entry as anything in raw_paths)
+	for(var/entry in raw_paths)
 		var/path = istext(entry) ? text2path(entry) : entry
 		if(!ispath(path) || (path in paths))
 			return null

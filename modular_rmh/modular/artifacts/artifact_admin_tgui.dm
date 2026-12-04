@@ -149,7 +149,7 @@
 		var/list/controls = list()
 		for(var/field in fields)
 			var/list/info = catalog[field]
-			controls += list(list("id" = field, "label" = artifact_localize(user, info[2], info[1]), "min" = ARTIFACT_MIN_ROLLED_NUMBER, "max" = info[3], "rollMax" = min(ceiling, info[3]), "value" = current?[field]))
+			controls += list(list("id" = field, "label" = artifact_localize(user, info[2], info[1]), "min" = artifact_parameter_min(info), "max" = info[3], "rollMax" = min(ceiling, info[3]), "value" = current?[field]))
 		results += list(list("id" = id, "name" = artifact_localize(user, initial(entry.name), initial(entry.name_en) || initial(entry.name)), "fields" = controls))
 	return results
 
