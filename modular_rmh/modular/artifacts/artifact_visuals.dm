@@ -1,3 +1,8 @@
+#define ARTIFACT_INLAY_ICON 'modular_rmh/modular/artifacts/artifact_inlays.dmi'
+#define ARTIFACT_AWAKENING_ICON 'modular_rmh/modular/artifacts/artifact_awakenings.dmi'
+#define ARTIFACT_RESONANCE_ICON 'modular_rmh/modular/artifacts/artifact_resonance.dmi'
+#define ARTIFACT_SEQUENCE_ICON 'modular_rmh/modular/artifacts/artifact_sequences.dmi'
+
 /proc/artifact_normalize_mask(raw)
 	var/mode = artifact_number(raw, ARTIFACT_MASK_NONE, ARTIFACT_MASK_NONE, ARTIFACT_MASK_MAX)
 	if(mode in list(ARTIFACT_MASK_OLD_BEAT, ARTIFACT_MASK_OLD_SEAL, ARTIFACT_MASK_OLD_PRISM))
@@ -25,7 +30,13 @@
 /proc/artifact_resolve_activation(mode, pool, hint)
 	if(mode == ARTIFACT_ACT_RANDOM)
 		// Both spark styles are reserved for explicit selection.
-		return pick(ARTIFACT_ACT_FLASH, ARTIFACT_ACT_RING, ARTIFACT_ACT_SIGIL, ARTIFACT_ACT_ECLIPSE, ARTIFACT_ACT_IVY, ARTIFACT_ACT_MISSILE, ARTIFACT_ACT_SHIELD, ARTIFACT_ACT_MIST, ARTIFACT_ACT_HEX, ARTIFACT_ACT_BLESS, ARTIFACT_ACT_COUNTER)
+		var/static/list/random_styles
+		if(!random_styles)
+			random_styles = list()
+			for(var/style in ARTIFACT_ACT_FLASH to ARTIFACT_ACT_MAX)
+				if(style != ARTIFACT_ACT_SPARKS && style != ARTIFACT_ACT_LEGACY_SPARKS && artifact_activation_pattern(style))
+					random_styles += style
+		return pick(random_styles)
 	if(mode != ARTIFACT_ACT_AUTO)
 		return mode
 	if(hint)
@@ -39,22 +50,30 @@
 			return ARTIFACT_ACT_SIGIL
 	return ARTIFACT_ACT_BLESS
 
-/// Icon, state, duration in deciseconds. The original preset numbers stay stable.
+/// Icon, state, duration in deciseconds, representative frame for the constructor.
 /proc/artifact_activation_pattern(mode)
 	var/static/list/patterns = list(
-		"2" = list(ARTIFACT_VFX_ICON, "activation_flash", 7),
-		"3" = list(ARTIFACT_VFX_ICON, "activation_ring", 7),
-		"4" = list(ARTIFACT_VFX_ICON, "activation_sigil", 7),
-		"5" = list(ARTIFACT_VFX_ICON, "activation_eclipse", 7),
-		"6" = list(ARTIFACT_VFX_ICON, "activation_ivy", 7),
-		"7" = list(ARTIFACT_VFX_ICON, "activation_sparks", 7),
-		"9" = list('icons/obj/projectiles.dmi', "magicmd", 5),
-		"10" = list(ARTIFACT_VFX_ICON, "activation_shield_gas", 5),
-		"12" = list('icons/effects/96x96.dmi', "void_blink_in", 7),
-		"13" = list('icons/effects/spell_cast.dmi', "rune", 16),
-		"14" = list('icons/effects/effects.dmi', "blessed", 12),
-		"15" = list('icons/effects/effects.dmi', "emppulse", 8),
-		"16" = list('icons/effects/effects.dmi', "shieldsparkles", 6),
+		"[ARTIFACT_ACT_FLASH]" = list(ARTIFACT_VFX_ICON, "activation_flash", 7, 4),
+		"[ARTIFACT_ACT_RING]" = list(ARTIFACT_VFX_ICON, "activation_ring", 7, 4),
+		"[ARTIFACT_ACT_SIGIL]" = list(ARTIFACT_VFX_ICON, "activation_sigil", 7, 3),
+		"[ARTIFACT_ACT_ECLIPSE]" = list(ARTIFACT_VFX_ICON, "activation_eclipse", 7, 4),
+		"[ARTIFACT_ACT_IVY]" = list(ARTIFACT_VFX_ICON, "activation_ivy", 7, 4),
+		"[ARTIFACT_ACT_SPARKS]" = list(ARTIFACT_VFX_ICON, "activation_sparks", 7, 2),
+		"[ARTIFACT_ACT_MISSILE]" = list('icons/obj/projectiles.dmi', "magicmd", 5, 1),
+		"[ARTIFACT_ACT_SHIELD]" = list(ARTIFACT_VFX_ICON, "activation_shield_gas", 5, 4),
+		"[ARTIFACT_ACT_MIST]" = list('icons/effects/96x96.dmi', "void_blink_in", 7, 3),
+		"[ARTIFACT_ACT_HEX]" = list('icons/effects/spell_cast.dmi', "rune", 16, 3),
+		"[ARTIFACT_ACT_BLESS]" = list('icons/effects/effects.dmi', "blessed", 12, 1),
+		"[ARTIFACT_ACT_COUNTER]" = list('icons/effects/effects.dmi', "emppulse", 8, 5),
+		"[ARTIFACT_ACT_LEGACY_SPARKS]" = list('icons/effects/effects.dmi', "shieldsparkles", 6, 3),
+		"[ARTIFACT_ACT_MOTH]" = list(ARTIFACT_AWAKENING_ICON, "moth", 12, 6),
+		"[ARTIFACT_ACT_KOI]" = list(ARTIFACT_AWAKENING_ICON, "koi", 12, 6),
+		"[ARTIFACT_ACT_GLASS]" = list(ARTIFACT_AWAKENING_ICON, "glass", 12, 6),
+		"[ARTIFACT_ACT_ROSE]" = list(ARTIFACT_AWAKENING_ICON, "rose", 12, 6),
+		"[ARTIFACT_ACT_RAVEN]" = list(ARTIFACT_AWAKENING_ICON, "raven", 12, 6),
+		"[ARTIFACT_ACT_GEODE]" = list(ARTIFACT_AWAKENING_ICON, "geode", 12, 6),
+		"[ARTIFACT_ACT_CROWN]" = list(ARTIFACT_AWAKENING_ICON, "crown", 12, 6),
+		"[ARTIFACT_ACT_LOTUS]" = list(ARTIFACT_AWAKENING_ICON, "lotus", 12, 6),
 	)
 	return patterns["[mode]"]
 
@@ -80,24 +99,108 @@
 		appearance.transform = scaled
 	return appearance
 
+/// The lookup is shared by school hints, presets, the in-hand filter and the constructor.
+/proc/artifact_inlay_state(mode)
+	if(mode < ARTIFACT_MASK_GILDED || mode > ARTIFACT_MASK_MAX)
+		return null
+	var/static/list/states = list(
+		"gilded", "fern", "tides", "scale", "sky", "comb", "vine", "watch", "agate", "petal", "silk", "mosaic",
+	)
+	return states[mode - ARTIFACT_MASK_GILDED + 1]
+
+/proc/artifact_roll_mask()
+	var/static/list/styles
+	if(!styles)
+		styles = list()
+		for(var/mode in ARTIFACT_MASK_DIRTY to ARTIFACT_MASK_MAX)
+			if(mode != ARTIFACT_MASK_SPARKS && mode != ARTIFACT_MASK_AUTO && artifact_normalize_mask(mode))
+				styles += mode
+	return pick(styles)
+
+/// Sample filters on the same core. The static outlines and ripple approximate client filters.
+/// The preview action still applies the actual filter to the selected item.
+/proc/artifact_mask_thumbnail(mode)
+	var/state = artifact_inlay_state(mode)
+	if(state)
+		return icon(ARTIFACT_INLAY_ICON, state, SOUTH, 1)
+	var/obj/item/artifact_core/core = /obj/item/artifact_core
+	var/list/mask = artifact_mask_filter(mode, "#8DDEFF", TRUE, initial(core.icon))
+	if(!mask)
+		return
+	if(mask["type"] == "layer")
+		return icon(mask["icon"], frame = 1)
+
+	var/icon/sample = icon(initial(core.icon), initial(core.icon_state), SOUTH, 1)
+	sample.Crop(6, 6, 27, 27)
+	sample.Scale(32, 32)
+	switch(mask["type"])
+		if("color")
+			sample.SetIntensity(mask["color"][1])
+		if("wave")
+			var/icon/wave = icon(ARTIFACT_VFX_ICON, "blank")
+			for(var/y = 1, y <= 32, y += 4)
+				var/icon/band = icon(sample)
+				band.Crop(1, y, 32, y + 3)
+				wave.Blend(band, ICON_OVERLAY, y % 8 == 1 ? 3 : -1, y)
+			return wave
+		if("outline", "drop_shadow")
+			var/icon/edge = icon(sample)
+			edge.Blend("#FFFFFF", ICON_ADD)
+			edge.Blend(mask["color"], ICON_MULTIPLY)
+			var/radius = max(1, round(mask["size"]))
+			for(var/dir in GLOB.alldirs)
+				var/icon/offset = icon(edge)
+				offset.Shift(dir, radius)
+				sample.Blend(offset, ICON_UNDERLAY, 1, 1 + mask["y"])
+	return sample
+
+/// Build once for ui_static_data. Automatic, random and disabled modes have UI symbols.
+/proc/artifact_finish_previews()
+	var/static/list/tiles
+	if(!tiles)
+		var/list/masks = list()
+		var/list/animations = list()
+		for(var/mode in ARTIFACT_MASK_DIRTY to ARTIFACT_MASK_MAX)
+			if(mode == ARTIFACT_MASK_AUTO || !artifact_normalize_mask(mode))
+				continue
+			masks["[mode]"] = icon2base64(artifact_mask_thumbnail(mode))
+		for(var/style in ARTIFACT_ACT_FLASH to ARTIFACT_ACT_MAX)
+			var/list/pattern = artifact_activation_pattern(style)
+			if(!pattern)
+				continue
+			var/icon/frame = icon(pattern[1], pattern[2], SOUTH, pattern[4])
+			if(frame.Width() != 32 || frame.Height() != 32)
+				frame.Scale(32, 32)
+			animations["[style]"] = icon2base64(frame)
+		tiles = list("masks" = masks, "animations" = animations, "paletteStart" = ARTIFACT_MASK_GILDED)
+	return tiles
+
 /// Use the sprite's own alpha as the stencil. The filter never draws onto the wearer or the floor.
-/proc/artifact_inset_mask(state, target_icon, tint)
+/proc/artifact_inset_mask(state, target_icon, tint, animated = FALSE)
 	if(!target_icon)
 		return
 	var/static/list/textures = list()
 	var/list/dimensions = get_icon_dimensions(target_icon)
 	var/width = dimensions["width"]
 	var/height = dimensions["height"]
-	var/key = "[state]:[width]x[height]"
+	var/key = "[animated]:[state]:[width]x[height]"
 	var/texture = textures[key]
 	if(!texture)
-		var/icon/tile = icon(ARTIFACT_VFX_ICON, state, frame = 1)
-		tile.Scale(width, height)
+		var/icon/tile = animated ? icon(ARTIFACT_INLAY_ICON, state, SOUTH) : icon(ARTIFACT_VFX_ICON, state, frame = 1)
+		if(tile.Width() != width || tile.Height() != height)
+			tile.Scale(width, height)
 		texture = fcopy_rsc(tile)
 		textures[key] = texture
 	return layering_filter(icon = texture, color = tint, blend_mode = BLEND_INSET_OVERLAY)
 
-/proc/artifact_mask_filter(mode, tint, revealed, target_icon)
+/proc/artifact_mask_filter(mode, tint, revealed, target_icon, custom_tint)
+	var/state = artifact_inlay_state(mode)
+	if(state)
+		if(!revealed)
+			return null
+		// Preserve the artist's palette until the constructor explicitly overrides it.
+		var/ink = custom_tint || "#FFFFFF"
+		return artifact_inset_mask(state, target_icon, "[ink]D8", TRUE)
 	switch(mode)
 		if(ARTIFACT_MASK_DIRTY)
 			var/shade = revealed ? 0.53 : 0.88
@@ -141,7 +244,7 @@
 	var/datum/artifact_effect/primary = effects[1]
 	resolved_mask = artifact_resolve_mask(visual_mask, primary.pool_flag, primary.mask_hint)
 	item.remove_filter("artifact_mask")
-	var/list/filter_data = artifact_mask_filter(resolved_mask, tint, identified, item.icon)
+	var/list/filter_data = artifact_mask_filter(resolved_mask, tint, identified, item.icon, color_override)
 	if(filter_data)
 		item.add_filter("artifact_mask", 2, filter_data)
 		artifact_animate_mask(item.get_filter("artifact_mask"), resolved_mask, tint, identified)
@@ -166,38 +269,43 @@
 	for(var/mutable_appearance/held as anything in list(front, back))
 		if(!held)
 			continue
-		var/list/mask = artifact_mask_filter(resolved_mask, mask_color, identified, held.icon)
+		var/list/mask = artifact_mask_filter(resolved_mask, mask_color, identified, held.icon, color_override)
 		if(mask)
 			held.filters += filter(arglist(mask))
 
 /datum/component/artifact/proc/show_activation_visual(mob/living/user, visible_to_others, datum/artifact_effect/fired)
 	var/datum/artifact_effect/theme = fired || effects[1]
+	// Automatic accents must not duplicate a spell on its anchor or reveal a hidden cast.
+	if(spell_anchors && !spell_visual_is_public(FALSE))
+		return
 	var/style = artifact_resolve_activation(settings["activation_style"], theme.pool_flag, theme.activation_hint)
-	project_activation(user, user, style, visible_to_others)
+	if(!(user in spell_anchors))
+		project_activation(user, user, style, visible_to_others)
 	for(var/atom/recipient as anything in activation_recipients)
-		if(recipient != user)
+		if(recipient != user && !(recipient in spell_anchors))
 			project_activation(recipient, user, style)
 	for(var/atom/recipient as anything in private_activation_recipients)
-		if(recipient != user && !(recipient in activation_recipients))
+		if(recipient != user && !(recipient in activation_recipients) && !(recipient in spell_anchors))
 			project_activation(recipient, user, style, publicly = FALSE)
 
 /datum/component/artifact/proc/project_activation(atom/anchor, mob/living/caster, style, publicly = TRUE, tint)
 	var/list/pattern = artifact_activation_pattern(style)
-	if(!pattern || QDELETED(anchor))
+	if(!pattern || QDELETED(anchor) || settings["spell_visibility"] == ARTIFACT_SPELL_ALWAYS_HIDDEN)
 		return
+	var/exposed = publicly && spell_visual_is_public(FALSE)
 	var/list/readers = list()
 	if(!publicly)
 		if(caster.client)
 			readers += caster.client
-	else if(!identified)
+	else if(!exposed)
 		for(var/mob/living/reader in viewers(ARTIFACT_USE_RANGE, anchor))
-			if(reader.client && reader.see_invisible >= anchor.invisibility && artifact_insight_skill(reader) >= 3)
+			if(reader.see_invisible >= anchor.invisibility && can_see_spell_visual(reader, FALSE))
 				readers += reader.client
-	if(!publicly && !length(readers))
+	if(!exposed && !length(readers))
 		return
 	var/datum/artifact_visual_pulse/pulse = new(anchor, pattern[3], src)
-	if(publicly)
-		pulse.show_public(pattern[1], pattern[2], artifact_visual_intensity(identified))
+	if(exposed)
+		pulse.show_public(pattern[1], pattern[2], artifact_visual_intensity(TRUE))
 	if(length(readers))
 		var/image/bright = pulse.make_image(pattern[1], pattern[2], artifact_visual_intensity(publicly || identified || artifact_insight_skill(caster) >= 3), tint)
 		pulse.show_private(bright, readers)
@@ -336,22 +444,22 @@
 	var/tint
 	/// Base lifetime in deciseconds.
 	var/lifetime
-	var/knowledge_only
+	var/owner_only
 
-/datum/artifact_spell_profile/New(shape, icon_file, icon_state, tint, lifetime, knowledge_only = FALSE)
+/datum/artifact_spell_profile/New(shape, icon_file, icon_state, tint, lifetime, owner_only = FALSE)
 	src.shape = shape
 	src.icon_file = icon_file
 	src.icon_state = icon_state
 	src.tint = tint
 	src.lifetime = lifetime
-	src.knowledge_only = knowledge_only
+	src.owner_only = owner_only
 
 /proc/artifact_spell_visual_profile(visual_type)
 	RETURN_TYPE(/datum/artifact_spell_profile)
 	var/static/list/profiles = list(
 		/datum/artifact_effect/arcane/missile = new /datum/artifact_spell_profile("darts", 'icons/obj/projectiles.dmi', "magicmd", "#A197FF", 5),
-		/datum/artifact_effect/arcane/shield = new /datum/artifact_spell_profile("ward", ARTIFACT_VFX_ICON, "shield_gas", "#9EDBFF", 8),
-		/datum/artifact_effect/arcane/burning_hands = new /datum/artifact_spell_profile("cone", 'icons/effects/fire.dmi', "2", "#FFC177", 7),
+		/datum/artifact_effect/arcane/shield = new /datum/artifact_spell_profile("ward", ARTIFACT_SEQUENCE_ICON, "ward_flow", null, 6),
+		/datum/artifact_effect/arcane/burning_hands = new /datum/artifact_spell_profile("cone", ARTIFACT_SEQUENCE_ICON, "cone_front", null, 6),
 		/datum/artifact_effect/arcane/misty_step = new /datum/artifact_spell_profile("shift", 'icons/effects/96x96.dmi', "smoke2", "#C5DCFF", 9),
 		/datum/artifact_effect/arcane/hex = new /datum/artifact_spell_profile("sigil", 'icons/effects/effects.dmi', "curse", "#B67BEF", 10),
 		/datum/artifact_effect/arcane/bless = new /datum/artifact_spell_profile("blessing", ARTIFACT_VFX_ICON, "activation_ring", "#FFF1A2", 10),
@@ -379,10 +487,13 @@
 		/datum/artifact_effect/magnet/draw = new /datum/artifact_spell_profile("beam", 'icons/effects/beam.dmi', "purple_lightning", "#C79EFF", 8),
 		/datum/artifact_effect/magnet/disarm = new /datum/artifact_spell_profile("beam", 'icons/effects/beam.dmi', "lightning3", "#FFE49A", 7),
 		/datum/artifact_effect/magnet/fetch = new /datum/artifact_spell_profile("beam", 'icons/effects/beam.dmi', "chain", "#9FF6DF", 8),
-		/datum/artifact_effect/sweet/comfort = new /datum/artifact_spell_profile("rise", 'icons/effects/effects.dmi', "heal", "#FFD18E", 10),
+		/datum/artifact_effect/sweet/comfort = new /datum/artifact_spell_profile("rise", 'icons/effects/particles/particle.dmi', "petals1", "#FFD18E", 10),
+		/datum/artifact_effect/fire/hearth_keeper = new /datum/artifact_spell_profile("hearth", 'icons/effects/particles/special_particles.dmi', "32x32circle", "#FFAD65", 9),
+		/datum/artifact_effect/sweet/tipsy_flask = new /datum/artifact_spell_profile("bubbles", 'icons/effects/particles/special_particles.dmi', "bubble", "#FFC15E", 8),
+		/datum/artifact_effect/sound/hush_bell = new /datum/artifact_spell_profile("hush", 'icons/effects/particles/special_particles.dmi', "32x32ring", "#C9CBFF", 6),
 		/datum/artifact_effect/sweet/rush = new /datum/artifact_spell_profile("burst", 'icons/effects/particles/special_particles.dmi', "starlarge", "#FF986D", 7),
 		/datum/artifact_effect/sweet/distract = new /datum/artifact_spell_profile("sigil", 'icons/effects/particles/particle.dmi', "spiral", "#F2B1FF", 10),
-		/datum/artifact_effect/code/echo_anchor = new /datum/artifact_spell_profile("shift", 'icons/effects/96x96.dmi', "phog1", "#ABC5FF", 8),
+		/datum/artifact_effect/code/echo_anchor = new /datum/artifact_spell_profile("echo", ARTIFACT_SEQUENCE_ICON, "anchor_return", null, 6),
 		/datum/artifact_effect/code/suppress = new /datum/artifact_spell_profile("suppression", 'icons/effects/effects.dmi', "purplecrack", "#E0DCFF", 8),
 		/datum/artifact_effect/code/relocate = new /datum/artifact_spell_profile("shift", 'icons/effects/96x96.dmi', "void_blink_in", "#B2BEF8", 9),
 		/datum/artifact_effect/code/replay = new /datum/artifact_spell_profile("rise", 'icons/effects/effects.dmi', "ion_trails", "#D3B4FF", 8),
@@ -412,7 +523,14 @@
 		/datum/artifact_effect/erp/tether = new /datum/artifact_spell_profile("beam", 'icons/effects/beam.dmi', "n_beam", "#F7AAE9", 8),
 		/datum/artifact_effect/erp/clasp = new /datum/artifact_spell_profile("point", ARTIFACT_VFX_ICON, "activation_sparks", "#FFAADD", 7),
 		/datum/artifact_effect/erp/empathic_link = new /datum/artifact_spell_profile("beam", 'icons/effects/beam.dmi', "sendbeam", "#DBADFF", 9),
-		"echo_marker" = new /datum/artifact_spell_profile("ward", 'icons/obj/rune.dmi', "shade5", "#A8AEED", 8, TRUE),
+		"ward_low" = new /datum/artifact_spell_profile("ward", ARTIFACT_SEQUENCE_ICON, "ward_low", null, 6),
+		"ward_expire" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "ward_expire", null, 6),
+		"ward_hit" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "ward_absorb", null, 4),
+		"ward_break" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "ward_break", null, 6),
+		"cone_hit" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "cone_hit", null, 5),
+		"echo_marker" = new /datum/artifact_spell_profile("ward", ARTIFACT_SEQUENCE_ICON, "anchor_open", null, 12, TRUE),
+		"echo_fade" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "anchor_fade", null, 6, TRUE),
+		"echo_depart" = new /datum/artifact_spell_profile("point", ARTIFACT_SEQUENCE_ICON, "anchor_depart", null, 5),
 	)
 	return profiles[visual_type]
 
@@ -425,21 +543,23 @@
 			LAZYREMOVE(recognized_readers, reader_ref)
 	LAZYOR(recognized_readers, WEAKREF(identity))
 
-/datum/component/artifact/proc/spell_visual_is_public(knowledge_only)
+/datum/component/artifact/proc/spell_visual_is_public(owner_only)
 	var/mode = settings["spell_visibility"]
-	return mode == ARTIFACT_SPELL_ALWAYS_VISIBLE || (mode != ARTIFACT_SPELL_ALWAYS_HIDDEN && identified && !knowledge_only)
+	return !owner_only && (mode == ARTIFACT_SPELL_ALWAYS_VISIBLE || (mode != ARTIFACT_SPELL_ALWAYS_HIDDEN && identified))
 
-/datum/component/artifact/proc/can_see_spell_visual(mob/observer, knowledge_only)
+/datum/component/artifact/proc/can_see_spell_visual(mob/observer, owner_only)
 	if(!observer?.client || settings["spell_visibility"] == ARTIFACT_SPELL_ALWAYS_HIDDEN)
 		return FALSE
-	if(spell_visual_is_public(knowledge_only))
+	if(owner_only)
+		return observer == wearer
+	if(spell_visual_is_public(owner_only))
 		return TRUE
 	var/datum/identity = observer.mind || observer
 	if(identity.weak_reference && (identity.weak_reference in recognized_readers))
 		return TRUE
-	if(knowledge_only || !isliving(observer))
+	if(!isliving(observer))
 		return FALSE
-	var/datum/action/cooldown/artifact_appraise/assessment = locate() in observer.actions
+	var/datum/action/cooldown/spell/undirected/artifact_appraise/assessment = locate() in observer.actions
 	return (assessment?.owner == observer && assessment.appraise_flags) || artifact_insight_skill(observer) >= 3
 
 /// Each pulse owns its timer and audience. Hidden casts never mount a public appearance.
@@ -450,13 +570,13 @@
 	var/mob/living/caster = holder.wearer
 	if(private_cast && !artifact_erp_allowed(caster, partner || caster))
 		return
-	var/publicly = !private_cast && holder.spell_visual_is_public(profile.knowledge_only)
+	var/publicly = !private_cast && holder.spell_visual_is_public(profile.owner_only)
 	var/list/audience
 	if(!publicly)
 		for(var/mob/observer in viewers(7, anchor))
 			if(observer.see_invisible < anchor.invisibility || (private_cast && observer != caster && observer != partner))
 				continue
-			if(holder.can_see_spell_visual(observer, profile.knowledge_only))
+			if(holder.can_see_spell_visual(observer, profile.owner_only))
 				LAZYADD(audience, observer.client)
 		if(!length(audience))
 			return
@@ -474,10 +594,17 @@
 		display.dir = get_dir(travel_from, anchor) || display.dir
 		display.pixel_x += (travel_from.x - anchor.x) * world.icon_size
 		display.pixel_y += (travel_from.y - anchor.y) * world.icon_size
+	// Start finite DMI states on reveal so distant tiles don't skip their first frames.
+	var/sequence = profile.icon_file == ARTIFACT_SEQUENCE_ICON || profile.icon_file == ARTIFACT_RESONANCE_ICON
 	if(delay)
 		display.alpha = 0
+		if(sequence)
+			display.icon_state = ""
+	// A negative expansion starts at full size and contracts into the anchor.
+	var/matrix/end_transform
 	if(expansion)
-		display.transform = matrix(display.transform).Scale(0.25)
+		end_transform = matrix(display.transform).Scale(expansion > 0 ? expansion : 0.25)
+		display.transform = matrix(display.transform).Scale(expansion > 0 ? 0.25 : -expansion)
 
 	var/datum/artifact_visual_pulse/pulse = new(anchor, delay + duration, holder, use_world_time = !!lifetime)
 	// Consent changes may unequip an effect while its artifact stays equipped.
@@ -495,14 +622,20 @@
 	if(!glyph)
 		qdel(pulse)
 		return
+	if(holder.spell_anchors && !private_cast && !profile.owner_only)
+		holder.spell_anchors |= anchor
+	if(sequence)
+		if(delay)
+			animate(glyph, alpha = 0, time = delay)
+			animate(icon_state = profile.icon_state, alpha = opacity, time = 0)
+		return
 	if(lifetime && !delay && !expansion && !travel_from && !rise)
 		return
 	animate(glyph, alpha = display.alpha, time = delay)
 	if(delay)
 		animate(alpha = opacity, time = 0)
 	if(expansion)
-		var/matrix/expanded = matrix(display.transform).Scale(expansion * 4)
-		animate(transform = expanded, alpha = 0, time = duration)
+		animate(transform = end_transform, pixel_x = end_x, pixel_y = end_y, alpha = 0, time = duration)
 	else if(travel_from || rise)
 		animate(pixel_x = end_x, pixel_y = end_y + rise, time = max(1, duration - 2))
 		animate(alpha = 0, time = 2)
@@ -527,6 +660,9 @@
 	var/list/rendered = list()
 	var/tint = color_override || profile.tint
 	var/extent = clamp(radius || 1, 1, 5)
+	// These casts already represent the caster on the ground. Manual accents remain opt-in.
+	if(holder.spell_anchors && (profile.shape == "cone" || profile.shape == "echo" || profile.owner_only))
+		holder.spell_anchors |= holder.wearer
 	switch(profile.shape)
 		if("darts")
 			var/static/datum/artifact_spell_profile/impact = new /datum/artifact_spell_profile("point", 'icons/effects/effects.dmi', "impact_laser_purple", "#D3B8FF", 4)
@@ -535,13 +671,28 @@
 				spawn_spell_fx(rendered, profile, center, partner, tint, travel_from = from, delay = delay, pixel_y_offset = (index % 3 - 1) * 3)
 				spawn_spell_fx(rendered, impact, center, partner, tint, delay = delay + profile.lifetime - 2)
 		if("cone")
-			var/static/datum/artifact_spell_profile/sparks = new /datum/artifact_spell_profile("point", 'icons/effects/particles/generic_particles.dmi', "spark", "#FFBC6D", 6)
-			var/facing = origin.dir
-			for(var/direction in list(turn(facing, -45), facing, turn(facing, 45)))
-				var/turf/tip = get_step(from, direction)
-				if(tip && !tip.density)
-					spawn_spell_fx(rendered, profile, tip, partner, tint, travel_from = from)
-					spawn_spell_fx(rendered, sparks, tip, partner, null, delay = 3, rise = 8)
+			var/datum/artifact_spell_profile/scorch = artifact_spell_visual_profile("cone_hit")
+			for(var/atom/impact as anything in recipients)
+				var/delay = max(0, get_dist(from, impact) - 1)
+				if(isturf(impact))
+					spawn_spell_fx(rendered, profile, impact, partner, tint, delay = delay, opacity = 195)
+				else
+					spawn_spell_fx(rendered, scorch, impact, partner, null, delay = delay + 1)
+		if("echo")
+			if(from != center)
+				spawn_spell_fx(rendered, artifact_spell_visual_profile("echo_depart"), from, partner, tint)
+			spawn_spell_fx(rendered, profile, center, partner, tint, delay = 1)
+		if("hearth")
+			var/static/datum/artifact_spell_profile/warmth = new /datum/artifact_spell_profile("rise", 'icons/effects/particles/particle.dmi', "curl", "#FFDB8B", 9)
+			spawn_spell_fx(rendered, warmth, from, partner, null, rise = 15)
+			spawn_spell_fx(rendered, profile, center, partner, tint, travel_from = from, expansion = 2 * extent + 1, opacity = 92)
+		if("bubbles")
+			var/sobering = anchor == holder.wearer
+			for(var/index in 1 to 3)
+				spawn_spell_fx(rendered, profile, anchor, partner, sobering ? "#9DE5FF" : tint, delay = index - 1, rise = sobering ? -16 : 16, pixel_x_offset = (index - 2) * 6, pixel_y_offset = sobering ? 10 : -6)
+		if("hush")
+			spawn_spell_fx(rendered, profile, anchor, partner, tint, expansion = -1.6, pixel_y_offset = 5)
+			spawn_spell_fx(rendered, profile, anchor, partner, tint, expansion = -1.2, pixel_y_offset = 5, delay = 2)
 		if("shift", "swap")
 			spawn_spell_fx(rendered, profile, from, partner, tint)
 			if(center != from)
@@ -581,7 +732,7 @@
 		if("sigil")
 			spawn_spell_fx(rendered, profile, anchor, partner, tint, pixel_y_offset = 9)
 		if("ward")
-			spawn_spell_fx(rendered, profile, anchor, partner, tint, lifetime, opacity = profile.knowledge_only ? 72 : 142)
+			spawn_spell_fx(rendered, profile, anchor, partner, tint, lifetime, opacity = profile.owner_only ? 170 : 142)
 		else
 			spawn_spell_fx(rendered, profile, anchor, partner, tint, lifetime)
 	return rendered
@@ -629,3 +780,139 @@
 		var/datum/artifact_visual_pulse/pulse = pulse_ref.resolve()
 		if(pulse)
 			qdel(pulse)
+
+#undef ARTIFACT_INLAY_ICON
+#undef ARTIFACT_AWAKENING_ICON
+#undef ARTIFACT_SEQUENCE_ICON
+
+/// Immutable presentation data. Pairs never grant effects or change their order.
+/datum/artifact_resonance
+	var/datum/artifact_effect/first
+	var/datum/artifact_effect/second
+	var/datum/artifact_spell_profile/profile
+	var/color
+	var/title_ru
+	var/title_en
+	var/line_ru
+	var/line_en
+
+/datum/artifact_resonance/New(left, right, icon_state, accent, russian_title, english_title, russian_line, english_line)
+	first = left
+	second = right
+	color = accent
+	title_ru = russian_title
+	title_en = english_title
+	line_ru = russian_line
+	line_en = english_line
+	profile = new("point", ARTIFACT_RESONANCE_ICON, icon_state, null, 8)
+
+/datum/artifact_resonance/proc/title(mob/reader)
+	return artifact_localize(reader, title_ru, title_en)
+
+/datum/artifact_resonance/proc/line(mob/reader, list/options)
+	var/custom = options && options["resonance"] != "auto"
+	var/ru = custom ? options["resonance_ru"] : null
+	var/en = custom ? options["resonance_en"] : null
+	return artifact_localize(reader, ru || line_ru, en || line_en)
+
+/datum/artifact_resonance/proc/matches(list/paths)
+	return (first in paths) && (second in paths)
+
+/// Stable ids are saved in JSON. Declaration order breaks ties in automatic mode.
+/proc/artifact_resonances()
+	var/static/list/pairs = list(
+		"rime" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/shield, /datum/artifact_effect/ice/armor, "frost", "#9DE7FA",
+			"Иней на стекле", "Frostglass",
+			"По краю щита распускаются ледяные листья.", "Frost unfurls like leaves along the rim of your shield."),
+		"sunvault" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/shield, /datum/artifact_effect/arcane/bless, "dawn", "#FFDB83",
+			"Солнечный свод", "Sunvault",
+			"Свет проходит сквозь щит и ложится золотом на ладони.", "Light spills through your shield, gilding your palms."),
+		"deep_sky" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/shield, /datum/artifact_effect/charge/mana, "stars", "#B1BBFF",
+			"Звёздный свод", "A Sky of Stars",
+			"В дымке щита одна за другой загораются звёзды.", "One by one, stars kindle in the mist of your shield."),
+		"twins" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/shield, /datum/artifact_effect/charge/shield, "wave", "#79E2EB",
+			"Двойная волна", "Twin Tides",
+			"Вторая волна догоняет первую и смыкается над ней.", "A second wave catches the first and folds over it."),
+		"amber" = new /datum/artifact_resonance(/datum/artifact_effect/charge/heal, /datum/artifact_effect/charge/shield, "amber", "#FFDB83",
+			"Янтарный оберег", "Amber Ward",
+			"На месте затянувшихся ран проступает янтарная вязь.", "Amber tracery forms over your closing wounds."),
+		"first_rain" = new /datum/artifact_resonance(/datum/artifact_effect/charge/heal, /datum/artifact_effect/charge/cleanse, "spring", "#ADDF84",
+			"Первый дождь", "First Rain",
+			"С последней каплей уходит тяжесть в теле.", "The last drop takes the heaviness with it."),
+		"second_wind" = new /datum/artifact_resonance(/datum/artifact_effect/charge/mana, /datum/artifact_effect/charge/stamina, "wind", "#9CE2CC",
+			"Второе дыхание", "Second Wind",
+			"На вдохе возвращается сила, на выдохе дрожит эфир.", "Strength returns as you breathe in. On the exhale, the air hums with magic."),
+		"well" = new /datum/artifact_resonance(/datum/artifact_effect/water/mend, /datum/artifact_effect/water/wash, "well", "#79E2EB",
+			"Чистый ключ", "Wellspring",
+			"Вода смывает следы порчи и стягивает края ран.", "Clear water washes away the affliction and knits the wounds shut."),
+		"brook" = new /datum/artifact_resonance(/datum/artifact_effect/water/mend, /datum/artifact_effect/plant/grove, "brook", "#ADDF84",
+			"Цветущий ручей", "Brook in Bloom",
+			"Там, куда падают капли, пробиваются первые побеги.", "The first shoots emerge wherever the droplets fall."),
+		"dew" = new /datum/artifact_resonance(/datum/artifact_effect/light/diagnose, /datum/artifact_effect/water/mend, "dew", "#FFDB83",
+			"Утренняя роса", "Morning Dew",
+			"Свет находит раны, и по ним стекают капли росы.", "Light finds the wounds and dew beads along their edges."),
+		"omen" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/missile, /datum/artifact_effect/arcane/hex, "rift", "#DAABFF",
+			"Дурная звезда", "Ill Star",
+			"За последним снарядом тянется тёмная нить сглаза.", "A dark thread of ill fortune trails the last dart."),
+		"crystal" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/missile, /datum/artifact_effect/mirror/crack, "crystal", "#B1BBFF",
+			"Осколки неба", "Shattered Sky",
+			"На миг каждый осколок отражает целое созвездие.", "For an instant, each shard mirrors an entire constellation."),
+		"eclipse" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/hex, /datum/artifact_effect/dark/dim, "eclipse", "#DAABFF",
+			"Затмение", "Eclipse",
+			"Тень смыкается вокруг метки сглаза.", "Shadows close around the mark of the hex."),
+		"last_note" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/counterspell, /datum/artifact_effect/sound/hush_bell, "music", "#FFC5E5",
+			"Последняя нота", "Last Note",
+			"Звон обрывается на полутоне, и следом стихает магия.", "The bell cuts off mid-note. The magic falls silent with it."),
+		"march" = new /datum/artifact_resonance(/datum/artifact_effect/music/chorus, /datum/artifact_effect/sound/rally, "march", "#FFC5E5",
+			"Походная песня", "Marching Song",
+			"Хор подхватывает звон, и шаги сливаются в один ритм.", "The chorus takes up the chime and every step falls into time."),
+		"canticle" = new /datum/artifact_resonance(/datum/artifact_effect/music/chorus, /datum/artifact_effect/arcane/bless, "canticle", "#FFC5E5",
+			"Песнь рассвета", "Dawn Canticle",
+			"В голосах хора звенит первый луч рассвета.", "The first light of dawn rings in the voices of the choir."),
+		"feather" = new /datum/artifact_resonance(/datum/artifact_effect/wind/dash, /datum/artifact_effect/charge/evade, "feather", "#9CE2CC",
+			"Перо на ветру", "Feather on the Wind",
+			"Ветер уносит последний след вашего шага.", "The wind sweeps away the last trace of your step."),
+		"mist" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/misty_step, /datum/artifact_effect/ice/armor, "mist", "#9DE7FA",
+			"Серебряный след", "Silver Trail",
+			"На краях доспеха туман застывает серебряным инеем.", "Mist freezes to silver frost along the edges of your armor."),
+		"forge" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/burning_hands, /datum/artifact_effect/blast/wave, "embers", "#FFB174",
+			"Горн бури", "Stormforge",
+			"Вслед за жаром по земле прокатывается гул.", "A low rumble rolls across the ground in the wake of the heat."),
+		"solstice" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/burning_hands, /datum/artifact_effect/ice/armor, "solstice", "#FFB174",
+			"Солнцеворот", "Solstice",
+			"По льду пробегает отблеск пламени.", "Firelight races across the ice."),
+		"hearth" = new /datum/artifact_resonance(/datum/artifact_effect/fire/hearth_keeper, /datum/artifact_effect/sweet/comfort, "hearth", "#FFB174",
+			"Домашний очаг", "Hearth and Home",
+			"От очага тянет тёплым хлебом и мёдом.", "The hearth carries the scent of warm bread and honey."),
+		"current" = new /datum/artifact_resonance(/datum/artifact_effect/wind/tailwind, /datum/artifact_effect/water/mend, "current", "#79E2EB",
+			"Попутное течение", "Following Tide",
+			"Ветер подхватывает целительные капли.", "A breeze catches the healing droplets."),
+		"leaves" = new /datum/artifact_resonance(/datum/artifact_effect/plant/grove, /datum/artifact_effect/light/lantern, "leaves", "#ADDF84",
+			"Лесной фонарь", "Woodland Lantern",
+			"Над молодой листвой загорается тихий свет.", "A soft light kindles above the new leaves."),
+		"comet" = new /datum/artifact_resonance(/datum/artifact_effect/arcane/misty_step, /datum/artifact_effect/charge/mana, "comet", "#B1BBFF",
+			"След кометы", "Comet Trail",
+			"За вами в тумане меркнет звёздная дорожка.", "A trail of starlight fades in the mist behind you."),
+	)
+	return pairs
+
+/proc/artifact_resonance_id(list/paths, mode)
+	if(length(paths) < 2 || mode == "none")
+		return null
+	var/list/pairs = artifact_resonances()
+	if(mode && mode != "auto")
+		var/datum/artifact_resonance/chosen = pairs[mode]
+		return chosen?.matches(paths) ? mode : null
+	for(var/id in pairs)
+		var/datum/artifact_resonance/candidate = pairs[id]
+		if(candidate.matches(paths))
+			return id
+	return null
+
+/proc/artifact_matching_resonance(list/paths, mode)
+	var/id = artifact_resonance_id(paths, mode)
+	if(id)
+		var/list/pairs = artifact_resonances()
+		return pairs[id]
+
+#undef ARTIFACT_RESONANCE_ICON

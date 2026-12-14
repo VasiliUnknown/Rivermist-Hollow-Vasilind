@@ -34,7 +34,7 @@
 		var/step_damage = max(1, round(base_damage * (1 - (index - 1) * 0.2), 0.1))
 		step_damage = min(step_damage, max_total - dealt_total)
 		fired_darts++
-		if(artifact_deal_damage(target, step_damage))
+		if(artifact_deal_damage(target, step_damage, count_guard = TRUE))
 			dealt_total += step_damage
 			landed = TRUE
 	if(landed)
@@ -47,10 +47,10 @@
 	abstract = FALSE
 	name = "Магический щит"
 	summary = "Поглощает урон, пока заряжен барьер"
-	desc = "Создаёт дымчатый барьер. Он исчезает, когда кончается время или исчерпан запас поглощения."
+	desc = "Дымчатый барьер поглощает урон. На половине запаса дуги расходятся. При истощении щит лопается, по истечении времени плавно оседает."
 	name_en = "Arcane Shield"
 	summary_en = "Absorbs damage while its barrier lasts"
-	desc_en = "Raises a misty barrier until its duration or absorption reserve runs out."
+	desc_en = "A misty barrier absorbs damage. Its arcs split at half capacity. It shatters when depleted and settles like mist when it expires."
 	effect_color = "#96D9EA"
 	pool_flag = ARTIFACT_POOL_UTILITY
 	mask_hint = ARTIFACT_MASK_OBJECT_AURA
@@ -59,7 +59,13 @@
 	spell_visual_condition = "arcane_ward"
 
 /datum/artifact_effect/arcane/shield/on_trigger(event, mob/living/user)
-	return add_condition(user, "arcane_ward", duration(), number("guard"))
+	if(!add_condition(user, "arcane_ward", duration(), number("guard")))
+		return FALSE
+	notify_wearer(user,
+		artifact_localize(user, "до [number("guard")] урона на [number("duration")] с.", "absorbs up to [number("guard")] damage for [number("duration")]s."),
+		artifact_localize(user, "Воздух вокруг вас уплотняется.", "The air around you thickens."),
+	)
+	return TRUE
 
 /datum/artifact_effect/arcane/burning_hands
 	numeric_fields = "radius damage stacks"
@@ -78,20 +84,50 @@
 /datum/artifact_effect/arcane/burning_hands/on_trigger(event, mob/living/user)
 	var/radius = number("radius")
 	var/list/forward = list(user.dir, turn(user.dir, 45), turn(user.dir, -45))
-	var/affected = FALSE
-	for(var/mob/living/victim in view(radius, user))
+	var/list/visible = view(radius, user)
+	var/list/impacts = list()
+	var/affected = 0
+	var/ignited = 0
+	for(var/mob/living/victim in visible)
 		if(!(get_dir(user, victim) in forward) || !arcane_target(user, victim))
 			continue
-		var/did_damage = artifact_deal_damage(victim, number("damage"), BURN)
+		var/turf/impact = get_turf(victim)
+		var/did_damage = artifact_deal_damage(victim, number("damage"), BURN, count_guard = TRUE)
+		var/fire_changed = FALSE
 		if(artifact_living_target(victim))
+			var/old_stacks = victim.fire_stacks
 			victim.adjust_fire_stacks(number("stacks"))
-			victim.IgniteMob()
-		if(did_damage || victim.on_fire)
+			fire_changed = victim.fire_stacks > old_stacks
+			if(victim.IgniteMob())
+				fire_changed = TRUE
+				ignited++
+		if(did_damage || fire_changed)
+			affected++
 			note_activation_recipient(victim)
-			affected = TRUE
-	if(affected)
-		play_spell_visual(type, user, user)
-	return affected
+			if(impact)
+				impacts |= impact
+			if(!QDELETED(victim))
+				impacts |= victim
+	if(!affected)
+		if(!holder?.identified)
+			return fail_activation(artifact_localize(user, "Попробуйте повернуться к цели.", "Try facing your target."))
+		return fail_activation(artifact_localize(user, "Пламя никого не задело. Дальность — [radius] кл.", "The flames hit no one. Range — [radius] tiles."))
+	notify_wearer(user,
+		artifact_localize(user, "задето целей — [affected], загорелось — [ignited].", "[affected] affected, [ignited] newly ignited."),
+		artifact_localize(user, "Жар прокатывается перед вами.", "Heat rolls out in front of you."),
+	)
+	// Keep all impacts, including off-axis hits. Sample only three rays of the same visible area.
+	if(holder?.settings?["spell_visibility"] != ARTIFACT_SPELL_ALWAYS_HIDDEN)
+		for(var/direction in forward)
+			var/turf/tile = get_turf(user)
+			for(var/step_index in 1 to radius)
+				tile = get_step(tile, direction)
+				if(!tile || tile.density)
+					break
+				if(tile in visible)
+					impacts |= tile
+		render_spell_visual(artifact_spell_visual_profile(type), user, user, recipients = impacts)
+	return TRUE
 
 /datum/artifact_effect/arcane/misty_step
 	numeric_fields = "distance"
@@ -123,11 +159,11 @@
 	numeric_fields = "duration percent"
 	abstract = FALSE
 	name = "Сглаз"
-	summary = "Ослабляет атаки выбранной цели"
-	desc = "Временно ослабляет атаки выбранной цели. Порчу можно снять очищением."
+	summary = "Усиливает ваши удары по проклятой цели"
+	desc = "Накладывает проклятие на выбранную цель: ваши удары наносят ей повышенный урон и дополнительно вытягивают выносливость. Порчу можно снять очищением."
 	name_en = "Hex"
-	summary_en = "Weakens the target's attacks"
-	desc_en = "Temporarily weakens the target's attacks. Cleansing dispels the curse."
+	summary_en = "Amplifies your strikes against the hexed target"
+	desc_en = "Curses the chosen target so your hits deal increased damage and drain a little stamina. Cleansing dispels the curse."
 	effect_color = "#B387DA"
 	pool_flag = ARTIFACT_POOL_CHAOS
 	mask_hint = ARTIFACT_MASK_RUNE
@@ -137,7 +173,7 @@
 /datum/artifact_effect/arcane/hex/on_trigger(event, mob/living/user, mob/living/target)
 	if(!arcane_target(user, target))
 		return FALSE
-	return add_condition(target, "weaken", duration(), percent())
+	return add_condition(target, "hex", duration(), percent())
 
 /datum/artifact_effect/arcane/bless
 	numeric_fields = "radius duration percent"
@@ -180,8 +216,7 @@
 		var/datum/component/artifact/other = target.GetComponent(/datum/component/artifact)
 		if(QDELETED(other) || other == holder)
 			return FALSE
-		other.suppress_for(duration())
-		return TRUE
+		return other.suppress_for(duration())
 	if(!arcane_target(user, target))
 		return FALSE
 	var/mob/living/victim = target
@@ -218,3 +253,32 @@
 	if(!arcane_target(user, target))
 		return FALSE
 	return add_condition(target, "duel", duration(), percent())
+
+/datum/artifact_effect/arcane/mana_siphon
+	numeric_fields = "mana damage"
+	abstract = FALSE
+	name = "Сифон эфира"
+	summary = "Вытягивает ману у цели при попадании"
+	desc = "При попадании отнимает ману у цели и восполняет запас носителя. Избыток рассеивается. Если у носителя нет запаса маны, эфир обжигает цель."
+	name_en = "Aether Siphon"
+	summary_en = "Drains mana from the target on hit"
+	desc_en = "On hit, drains the target's mana and refills the wearer's pool. Excess mana dissipates. If the wearer has no mana pool, the aether burns the target."
+	pool_flag = ARTIFACT_POOL_COMBAT
+	allowed_categories = ARTIFACT_CAT_WEAPON
+	events = ARTIFACT_HIT
+	effect_color = "#7CC9E8"
+	mask_hint = ARTIFACT_MASK_GLOW
+
+/datum/artifact_effect/arcane/mana_siphon/on_trigger(event, mob/living/user, mob/living/target)
+	if(!artifact_living_target(target) || HAS_TRAIT(target, TRAIT_ANTIMAGIC) || !target.mana_pool || target.mana_pool.amount <= 0)
+		return FALSE
+	var/drained = min(number("mana"), target.mana_pool.amount)
+	if(drained <= 0)
+		return FALSE
+	target.mana_pool.adjust_mana(-drained)
+	if(user.mana_pool)
+		user.mana_pool.adjust_mana(drained)
+	else
+		artifact_deal_damage(target, min(drained, number("damage")), BURN)
+	note_activation_recipient(target)
+	return TRUE

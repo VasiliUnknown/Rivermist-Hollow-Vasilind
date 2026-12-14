@@ -76,6 +76,7 @@
 	return TRUE
 
 /datum/artifact_effect/ice
+	mask_hint = ARTIFACT_MASK_FERN
 	pool_flag = ARTIFACT_POOL_COMBAT
 	effect_color = "#82D6F4"
 	events = ARTIFACT_HIT
@@ -193,6 +194,7 @@
 	return TRUE
 
 /datum/artifact_effect/gravity
+	mask_hint = ARTIFACT_MASK_SKY
 	pool_flag = ARTIFACT_POOL_COMBAT
 	allowed_categories = ARTIFACT_CAT_WEAPON
 	effect_color = "#B4A1B3"
@@ -253,6 +255,7 @@
 	return TRUE
 
 /datum/artifact_effect/edge
+	mask_hint = ARTIFACT_MASK_GILDED
 	pool_flag = ARTIFACT_POOL_COMBAT
 	allowed_categories = ARTIFACT_CAT_WEAPON
 	effect_color = "#DBE5EC"
@@ -341,28 +344,28 @@
 	return TRUE
 
 /datum/artifact_effect/edge/ethereal
-	numeric_fields = "penetration"
+	numeric_fields = "damage percent"
 	abstract = FALSE
 	name = "Бритва сквозь сталь"
-	summary = "Помогает пробивать броню"
-	desc = "Пока предмет в руках, его удары лучше пробивают броню."
+	summary = "Усиливает удар по бронированной зоне"
+	desc = "Наносит дополнительный урон при попадании. По защищённой бронёй части тела удар усиливается и обходит временную артефактную защиту."
 	name_en = "Edge Through Armor"
-	summary_en = "Increases armor penetration"
-	desc_en = "Grants armor penetration while the item is held."
-	events = ARTIFACT_WEAR
+	summary_en = "Deals bonus damage against armored zones"
+	desc_en = "Adds damage on hit. Against an armored body part, the bonus damage is increased and bypasses temporary artifact guards."
 
-	var/applied_bonus = 0
-
-/datum/artifact_effect/edge/ethereal/on_equip(mob/living/user, obj/item/source)
-	applied_bonus = number("penetration")
-	source.armor_penetration += applied_bonus
-
-/datum/artifact_effect/edge/ethereal/on_unequip(mob/living/user, obj/item/source)
-	source.armor_penetration -= applied_bonus
-	applied_bonus = 0
-	return ..()
+/datum/artifact_effect/edge/ethereal/on_trigger(event, mob/living/user, mob/living/target, obj/item/source, list/hit)
+	if(!artifact_living_target(target))
+		return FALSE
+	var/hit_zone = hit?["zone"] || BODY_ZONE_CHEST
+	var/armored = target.getarmor(hit_zone, BCLASS_CUT, damage = 0, armor_penetration = PEN_NONE) > 0
+	var/damage = number("damage") * (armored ? 1 + percent() : 1)
+	if(!artifact_deal_damage(target, damage, def_zone = hit_zone, bypass_temporary_guard = armored))
+		return FALSE
+	note_activation_recipient(target)
+	return TRUE
 
 /datum/artifact_effect/soft
+	mask_hint = ARTIFACT_MASK_PETAL
 	pool_flag = ARTIFACT_POOL_COMBAT
 	effect_color = "#C8AFD4"
 	events = ARTIFACT_HURT
@@ -413,6 +416,7 @@
 	return add_condition(user, "shield", duration(), number("guard"))
 
 /datum/artifact_effect/sound
+	mask_hint = ARTIFACT_MASK_SILK
 	pool_flag = ARTIFACT_POOL_COMBAT
 	effect_color = "#D0A279"
 	events = ARTIFACT_HURT
@@ -471,6 +475,7 @@
 	return TRUE
 
 /datum/artifact_effect/light
+	mask_hint = ARTIFACT_MASK_MOSAIC
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#F7EAB6"
 	events = ARTIFACT_USE
@@ -543,6 +548,7 @@
 			. = TRUE
 
 /datum/artifact_effect/dark
+	mask_hint = ARTIFACT_MASK_WATCH
 	pool_flag = ARTIFACT_POOL_CHAOS
 	effect_color = "#8166AB"
 	events = ARTIFACT_USE
@@ -561,26 +567,28 @@
 	return add_condition(user, "stealth", duration(), 1 - percent())
 
 /datum/artifact_effect/dark/lose_target
-	numeric_fields = "duration"
+	numeric_fields = "radius duration percent"
 	abstract = FALSE
 	name = "Потерянный след"
-	summary = "Сбивает вражеское наведение"
-	desc = "Сбивает наведение и заставляет простое существо потерять цель. При помехе затемняет зрение."
+	summary = "Сбивает преследование вокруг"
+	desc = "Сбивает преследование существ с ИИ и отворачивает ближайших игроков. Носитель получает половину указанного бонуса к прозрачности."
 	name_en = "Lost Trail"
-	summary_en = "Breaks a creature's focus"
-	desc_en = "Makes a hostile creature nearby lose its target. Players are briefly blinded."
-	aimed = TRUE
+	summary_en = "Breaks pursuit around the wearer"
+	desc_en = "Breaks pursuit by nearby AI creatures and turns conscious players away. Grants half the listed transparency bonus."
 
-/datum/artifact_effect/dark/lose_target/on_trigger(event, mob/living/user, mob/living/target)
-	if(!artifact_living_target(target) || target == user)
-		return FALSE
-	if(target.ai_controller)
-		target.ai_controller.clear_blackboard_key(BB_BASIC_MOB_CURRENT_TARGET)
-		target.ai_controller.CancelActions()
-	else
-		target.stop_attack(FALSE)
-		target.apply_status_effect(/datum/status_effect/temporary_blindness, duration())
-	return TRUE
+/datum/artifact_effect/dark/lose_target/on_trigger(event, mob/living/user)
+	for(var/mob/living/nearby in view(number("radius"), user))
+		if(nearby == user || !artifact_living_target(nearby))
+			continue
+		if(nearby.ai_controller)
+			nearby.ai_controller.clear_blackboard_key(BB_BASIC_MOB_CURRENT_TARGET)
+			nearby.ai_controller.CancelActions()
+			nearby.stop_attack(FALSE)
+			note_activation_recipient(nearby)
+		else if(nearby.client && nearby.stat == CONSCIOUS && !HAS_TRAIT(nearby, TRAIT_IMMOBILIZED))
+			nearby.setDir(turn(get_dir(nearby, user), 180))
+			note_activation_recipient(nearby)
+	return add_condition(user, "stealth", duration(), 1 - percent() * 0.5)
 
 /datum/artifact_effect/dark/dim
 	numeric_fields = "duration"
@@ -616,6 +624,7 @@
 	return TRUE
 
 /datum/artifact_effect/poison
+	mask_hint = ARTIFACT_MASK_SCALE
 	pool_flag = ARTIFACT_POOL_COMBAT
 	allowed_categories = ARTIFACT_CAT_WEAPON
 	events = ARTIFACT_HIT
@@ -691,6 +700,7 @@
 	return ..()
 
 /datum/artifact_effect/blood
+	mask_hint = ARTIFACT_MASK_PETAL
 	pool_flag = ARTIFACT_POOL_COMBAT
 	allowed_categories = ARTIFACT_CAT_WEAPON
 	effect_color = "#BE4B69"
@@ -751,6 +761,7 @@
 	return TRUE
 
 /datum/artifact_effect/plant
+	mask_hint = ARTIFACT_MASK_VINE
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#78B986"
 	events = ARTIFACT_USE
@@ -864,6 +875,7 @@
 	return add_condition(user, "regeneration", duration(), number("healing"), 1, 1 SECONDS)
 
 /datum/artifact_effect/water
+	mask_hint = ARTIFACT_MASK_TIDES
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#5CBDE0"
 	events = ARTIFACT_USE
@@ -919,6 +931,7 @@
 	return TRUE
 
 /datum/artifact_effect/wind
+	mask_hint = ARTIFACT_MASK_TIDES
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#B8DED2"
 	events = ARTIFACT_USE
@@ -927,20 +940,28 @@
 	numeric_fields = "distance"
 	abstract = FALSE
 	name = "Рывок ветра"
-	summary = "Подталкивает владельца вперёд"
-	desc = "Рывок по свободным клеткам в направлении взгляда."
+	summary = "Рывок вперёд с порывом ветра"
+	desc = "Рывок по свободным клеткам в направлении взгляда. По пути сбивает пламя с носителя, а в конце рывка отталкивает соседних существ на клетку."
 	name_en = "Wind Dash"
-	summary_en = "Dashes forward"
-	desc_en = "Dashes forward across clear tiles in the direction you face."
+	summary_en = "Dashes forward with a gust"
+	desc_en = "Dashes forward across clear tiles in the direction you face, extinguishing flames on the wearer and pushing adjacent creatures back one tile at the end."
 
 /datum/artifact_effect/wind/dash/on_trigger(event, mob/living/user)
 	if(HAS_TRAIT(user, TRAIT_IMMOBILIZED))
 		return FALSE
-	. = FALSE
+	var/moved = FALSE
 	for(var/step_index in 1 to number("distance"))
 		if(!step(user, user.dir))
 			break
-		. = TRUE
+		moved = TRUE
+		if(user.on_fire)
+			user.ExtinguishMob()
+	if(!moved)
+		return FALSE
+	for(var/mob/living/nearby in orange(1, user))
+		if(artifact_push(user, nearby, 1))
+			note_activation_recipient(nearby)
+	return TRUE
 
 /datum/artifact_effect/wind/gust
 	automatic_spell_visual = FALSE
@@ -973,17 +994,19 @@
 	numeric_fields = "duration percent"
 	abstract = FALSE
 	name = "Попутный ветер"
-	summary = "Ускоряет носителя или союзника"
-	desc = "Временно ускоряет носителя или выбранного союзника."
+	summary = "Снимает помеху и ускоряет"
+	desc = "Снимает одну временную помеху и временно ускоряет носителя или выбранного союзника. Если помеха снята, ускорение длится в полтора раза дольше."
 	name_en = "Tailwind"
-	summary_en = "Speeds up the wearer or an ally"
-	desc_en = "Temporarily speeds up the wearer or the selected ally."
+	summary_en = "Clears an impairment and hastens"
+	desc_en = "Removes one temporary impairment and temporarily speeds up the wearer or a chosen ally. Clearing an impairment extends the haste duration by half."
 	aimed = TRUE
 
 /datum/artifact_effect/wind/tailwind/on_trigger(event, mob/living/user, mob/living/target)
 	if(!artifact_living_target(target) || (target != user && !user.ai_targeting_ally_check(target, ignore_neutral = TRUE)))
 		return FALSE
-	return add_condition(target, "speed", duration(), -percent())
+	var/cleared = artifact_clear_impairments(target, FALSE)
+	var/boost_time = cleared ? round(duration() * 1.5) : duration()
+	return add_condition(target, "speed", boost_time, -percent())
 
 /datum/artifact_effect/wind/crosswind
 	numeric_fields = "guard"
@@ -1003,6 +1026,7 @@
 	return TRUE
 
 /datum/artifact_effect/mechanism
+	mask_hint = ARTIFACT_MASK_GILDED
 	pool_flag = ARTIFACT_POOL_CHAOS
 	effect_color = "#CFAB70"
 	events = ARTIFACT_USE
@@ -1019,32 +1043,31 @@
 	aimed = TRUE
 
 /datum/artifact_effect/mechanism/bolt/on_trigger(event, mob/living/user, mob/living/target, obj/item/source)
-	if(user == target || !artifact_deal_damage(target, number("damage")))
+	if(user == target || !artifact_deal_damage(target, number("damage"), count_guard = TRUE))
 		return FALSE
 	playsound(user, 'sound/items/gem.ogg', 50, TRUE)
 	to_chat(user, span_notice(artifact_localize(user, "[source] щёлкает и складывается после выстрела.", "[source] clicks shut after firing.")))
 	return TRUE
 
 /datum/artifact_effect/mechanism/overclock
-	numeric_fields = "chance stamina duration guard"
+	numeric_fields = "chance duration percent"
 	abstract = FALSE
 	name = "Двойной ход"
-	summary = "Может дважды усилить владельца"
-	desc = "Два независимых броска при активации могут усилить восстановление выносливости и защиту."
+	summary = "Ускоряет движение и усиливает физические удары"
+	desc = "Первый такт даёт половину указанного бонуса к скорости и физическому урону. Удачный второй такт доводит бонус до полного. Оба варианта восстанавливают готовность боевых свойств предмета."
 	name_en = "Double Stroke"
-	summary_en = "Rolls twice for a boost"
-	desc_en = "Two independent activation rolls may grant stacking stamina and shield boosts."
+	summary_en = "Increases speed and physical damage"
+	desc_en = "The first beat grants half the listed movement and physical damage bonus. A successful second beat grants the full bonus. Either result resets the item's combat reactions."
 
 /datum/artifact_effect/mechanism/overclock/on_trigger(event, mob/living/user)
-	var/successes = 0
-	for(var/attempt in 1 to 2)
-		if(prob(number("chance")))
-			successes++
-	if(!successes)
-		to_chat(user, span_notice(artifact_localize(user, "Шестерни прокрутились вхолостую.", "The gears spin without catching.")))
-		return TRUE
-	user.adjust_stamina(-number("stamina") * successes)
-	return add_condition(user, "shield", duration(), number("guard") * successes)
+	var/double_beat = prob(number("chance"))
+	var/factor = double_beat ? percent() : percent() * 0.5
+	add_condition(user, "speed", duration(), -factor)
+	add_condition(user, "guidance", duration(), factor)
+	holder.next_trigger_time = world.time
+	var/bonus = round(factor * 100, 0.1)
+	to_chat(user, span_notice(artifact_localize(user, "[double_beat ? "Двойной такт" : "Один такт"]! Скорость и физический урон +[bonus]% на [number("duration")] с.", "[double_beat ? "Double beat" : "Single beat"]! Speed and physical damage +[bonus]% for [number("duration")]s.")))
+	return TRUE
 
 /datum/artifact_effect/mechanism/jam
 	numeric_fields = "control_seconds"
@@ -1066,6 +1089,7 @@
 	return TRUE
 
 /datum/artifact_effect/magnet
+	mask_hint = ARTIFACT_MASK_AGATE
 	pool_flag = ARTIFACT_POOL_CHAOS
 	effect_color = "#78AFB7"
 	events = ARTIFACT_USE
@@ -1121,25 +1145,30 @@
 	return TRUE
 
 /datum/artifact_effect/sweet
+	mask_hint = ARTIFACT_MASK_COMB
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#E4A492"
 	events = ARTIFACT_USE
 
 /datum/artifact_effect/sweet/comfort
-	numeric_fields = "burn healing"
+	numeric_fields = "stamina duration"
 	abstract = FALSE
 	name = "Медовая забота"
-	summary = "Лечит носителя или союзника"
-	desc = "Лечит раны и ожоги носителя или выбранного союзника."
+	summary = "Придаёт сил, сытости и покоя"
+	desc = "Восстанавливает выносливость, немного утоляет голод и жажду и ненадолго снижает стресс носителя или выбранного союзника."
 	name_en = "Sweet Warmth"
-	summary_en = "Heals the wearer or an ally"
-	desc_en = "Heals wounds and burns on the wearer or the chosen ally."
+	summary_en = "Restores stamina, warmth and calm"
+	desc_en = "Restores stamina, eases hunger and thirst, and briefly relieves stress on the wearer or a chosen ally."
 	aimed = TRUE
 
 /datum/artifact_effect/sweet/comfort/on_trigger(event, mob/living/user, mob/living/target)
 	if(!artifact_living_target(target) || (target != user && !user.ai_targeting_ally_check(target, ignore_neutral = TRUE)))
 		return FALSE
-	target.heal_overall_damage(number("healing"), number("burn"))
+	target.adjust_stamina(-number("stamina"))
+	if(iscarbon(target))
+		target.adjust_nutrition(35)
+		target.adjust_hydration(25)
+	add_condition(target, "mood", duration(), /datum/stress_event/artifact_mood/sweet_comfort)
 	return TRUE
 
 /datum/artifact_effect/sweet/rush
@@ -1180,21 +1209,33 @@
 	allowed_categories = ARTIFACT_CAT_WEAPON
 
 /datum/artifact_effect/luck/miss
-	numeric_fields = "chance"
+	numeric_fields = "chance duration damage"
 	abstract = FALSE
 	name = "Удачная осечка"
-	summary = "Может вернуть артефакту силу"
-	desc = "Промах может сбросить перезарядку реактивных свойств."
+	summary = "Промах может усилить следующий удар"
+	desc = "При удачном броске после промаха восстанавливает готовность боевых свойств и даёт дополнительный урон на одно попадание до конца срока."
 	name_en = "Lucky Miss"
-	summary_en = "May reset the artifact cooldown"
-	desc_en = "A miss can reset the artifact's reaction cooldown."
-	events = ARTIFACT_MISS
+	summary_en = "A miss can empower your next hit"
+	desc_en = "A lucky miss resets combat reactions and grants bonus damage on one hit before the opportunity expires."
+	events = ARTIFACT_MISS | ARTIFACT_HIT
+	var/ready_until = 0
 
-/datum/artifact_effect/luck/miss/on_trigger(event, mob/living/user)
-	if(world.time >= holder.next_trigger_time || !prob(number("chance")))
+/datum/artifact_effect/luck/miss/on_unequip(mob/living/user, obj/item/source)
+	ready_until = 0
+	return ..()
+
+/datum/artifact_effect/luck/miss/on_trigger(event, mob/living/user, mob/living/target)
+	if(event == ARTIFACT_MISS)
+		if(!prob(number("chance")))
+			return FALSE
+		holder.next_trigger_time = world.time
+		ready_until = world.time + duration()
+		to_chat(user, span_notice(artifact_localize(user, "Удачная осечка! Следующий удар в течение [number("duration")] с. нанесёт дополнительно [number("damage")] урона.", "Lucky miss! Your next hit within [number("duration")]s deals [number("damage")] extra damage.")))
+		return TRUE
+	if(world.time >= ready_until || target == user || !artifact_deal_damage(target, number("damage"), count_guard = TRUE))
 		return FALSE
-	holder.next_trigger_time = world.time
-	to_chat(user, span_notice(artifact_localize(user, "Промах возвращает артефакту силу.", "The miss restores the artifact’s charge.")))
+	ready_until = 0
+	note_activation_recipient(target)
 	return TRUE
 
 /datum/artifact_effect/luck/bonus
@@ -1239,10 +1280,10 @@
 	abstract = FALSE
 	name = "Эхо-шаг"
 	summary = "Сохраняет точку для быстрого возврата"
-	desc = "Примените на себя, чтобы оставить временный якорь под ногами. Повторите на себе, чтобы вернуться, пока точка свободна и в пределах дистанции."
+	desc = "Примените на себя, чтобы оставить якорь, видимый только вам. Примените ещё раз на себя, чтобы вернуться. Если точка занята или далека, можно повторить попытку, пока якорь не растаял."
 	name_en = "Echo Step"
 	summary_en = "Saves a point for a quick return"
-	desc_en = "Target yourself to leave a temporary anchor underfoot. Target yourself again to return while the tile is clear and in range."
+	desc_en = "Target yourself to leave an anchor only you can see. Target yourself again to return. If the tile is blocked or out of range, you can retry until the anchor fades."
 	pool_flag = ARTIFACT_POOL_UTILITY
 	effect_color = "#3FFF9E"
 	activation_hint = ARTIFACT_ACT_MIST
@@ -1259,35 +1300,75 @@
 	return ..()
 
 /datum/artifact_effect/code/echo_anchor/proc/clear_anchor()
+	if(!anchor_ref && !expire_timer && !length(anchor_visuals))
+		return
 	anchor_ref = null
 	clear_artifact_spell_visuals(anchor_visuals)
 	anchor_visuals = null
 	deltimer(expire_timer)
 	expire_timer = null
+	if(holder?.activation && holder.wearer)
+		holder.activation.localize_button(holder.wearer)
+		holder.activation.build_all_button_icons(UPDATE_BUTTON_NAME | UPDATE_BUTTON_ICON)
+
+/datum/artifact_effect/code/echo_anchor/proc/expire_anchor()
+	expire_timer = null
+	var/mob/living/user = holder?.wearer
+	if(user)
+		var/turf/saved = anchor_ref?.resolve()
+		if(saved)
+			play_spell_visual("echo_fade", saved, saved)
+		notify_wearer(user, artifact_localize(user, "якорь растаял.", "the anchor faded."), artifact_localize(user, "Путь назад закрылся.", "The way back has closed."))
+	clear_anchor()
+
+/datum/artifact_effect/code/echo_anchor/proc/return_instructions(mob/living/user)
+	if(!holder.identified)
+		return artifact_localize(user, "Примените на себя ещё раз, чтобы вернуться сюда.", "Target yourself again to return here.")
+	return artifact_localize(user, "Примените на себя для возврата. Время действия — [number("duration")] с. Дальность — [number("distance")] кл.", "Target yourself to return. Duration — [number("duration")]s. Range — [number("distance")] tiles.")
+
+/datum/artifact_effect/code/echo_anchor/proc/deny_shift(mob/living/user, reason)
+	if(expire_timer && holder?.identified)
+		var/seconds_left = max(0, ceil(timeleft(expire_timer) / (1 SECONDS)))
+		reason += artifact_localize(user, " Якорь погаснет через [seconds_left] с.", " The anchor fades in [seconds_left]s.")
+	return fail_activation(reason)
 
 /datum/artifact_effect/code/echo_anchor/on_trigger(event, mob/living/user)
 	if(!artifact_shift_eligible(user))
-		return FALSE
+		return deny_shift(user, artifact_localize(user, "Сейчас вы не можете переместиться.", "You cannot shift right now."))
 	var/turf/origin = get_turf(user)
 	var/area/origin_area = get_area(origin)
 	if((origin_area.area_flags & (NO_TELEPORT | HIDDEN_AREA)) || SSmapping.level_trait(origin.z, ZTRAIT_NOPHASE))
-		return FALSE
+		return deny_shift(user, artifact_localize(user, "Отсюда нельзя переместиться.", "You cannot shift from here."))
 	var/turf/saved = anchor_ref?.resolve()
 	if(!saved)
 		clear_anchor()
 		anchor_ref = WEAKREF(origin)
-		expire_timer = addtimer(CALLBACK(src, PROC_REF(clear_anchor)), duration(), TIMER_STOPPABLE)
+		expire_timer = addtimer(CALLBACK(src, PROC_REF(expire_anchor)), duration(), TIMER_STOPPABLE)
 		anchor_visuals = play_spell_visual("echo_marker", origin, origin, lifetime = duration())
-		to_chat(user, span_notice(artifact_localize(user, "Пространственный якорь закреплён под ногами.", "A spatial anchor locks beneath your feet.")))
+		if(holder.activation)
+			holder.activation.localize_button(user)
+			holder.activation.build_all_button_icons(UPDATE_BUTTON_NAME | UPDATE_BUTTON_ICON)
+		to_chat(user, span_notice(return_instructions(user)))
 		return TRUE
+	if(saved == origin)
+		return deny_shift(user, artifact_localize(user, "Вы уже в точке возврата.", "You are already at the return point."))
+	if(saved.z != origin.z)
+		return deny_shift(user, artifact_localize(user, "Точка возврата на другом уровне.", "The return point is on another level."))
+	var/distance = get_dist(origin, saved)
+	if(distance > number("distance"))
+		if(!holder.identified)
+			return deny_shift(user, artifact_localize(user, "Подойдите ближе к точке возврата.", "Move closer to the return point."))
+		return deny_shift(user, artifact_localize(user, "До якоря [distance] кл. Дальность — [number("distance")] кл.", "The anchor is [distance] tiles away. Range — [number("distance")] tiles."))
 	var/area/saved_area = get_area(saved)
-	if(saved.z != origin.z || get_dist(origin, saved) > number("distance") || (saved_area.area_flags & (NO_TELEPORT | HIDDEN_AREA)) || !artifact_shift_tile_clear(saved, user) || !artifact_execute_shift(user, saved))
-		to_chat(user, span_warning(artifact_localize(user, "Якорь слишком далеко или точка перекрыта.", "The anchor is out of range or obstructed.")))
-		return FALSE
+	if(!artifact_shift_tile_clear(saved, user))
+		return deny_shift(user, artifact_localize(user, "Точка возврата занята или небезопасна.", "The return point is occupied or unsafe."))
+	if((saved_area.area_flags & (NO_TELEPORT | HIDDEN_AREA)) || !artifact_execute_shift(user, saved))
+		return deny_shift(user, artifact_localize(user, "Путь назад перекрыт.", "The way back is blocked."))
 	clear_anchor()
 	note_activation_recipient(origin)
 	note_activation_recipient(user)
 	play_spell_visual(type, origin, user)
+	notify_wearer(user, artifact_localize(user, "вы вернулись к якорю.", "you returned to the anchor."), artifact_localize(user, "Вы снова на прежнем месте.", "You are back where you started."))
 	return TRUE
 
 /datum/artifact_effect/code/echo_anchor/has_pending_activation()
@@ -1297,27 +1378,35 @@
 	numeric_fields = "duration"
 	abstract = FALSE
 	name = "Разрыв руны"
-	summary = "Заглушает другой артефакт"
-	desc = "Временно подавляет выбранный артефакт или первый артефакт на выбранном существе."
+	summary = "Заглушает чужие артефакты"
+	desc = "Подавляет выбранный артефакт или все артефакты в руках и экипировке цели. Пробуждение недоступно как минимум до конца подавления."
 	name_en = "Rune Break"
-	summary_en = "Suppresses another artifact"
-	desc_en = "Temporarily suppresses the selected artifact or the first artifact on the chosen creature."
+	summary_en = "Suppresses other artifacts"
+	desc_en = "Suppresses one artifact or every artifact held or worn by the target. Awakening stays on cooldown at least until suppression ends."
 	aimed = TRUE
 
 /datum/artifact_effect/code/suppress/on_trigger(event, mob/living/user, atom/target)
-	var/datum/component/artifact/other
+	var/suppress_time = duration()
 	if(isitem(target))
-		other = target.GetComponent(/datum/component/artifact)
-	else if(artifact_living_target(target))
-		var/mob/living/victim = target
-		var/list/candidates = victim.held_items + victim.get_equipped_items()
-		for(var/obj/item/item in candidates)
-			other = item.GetComponent(/datum/component/artifact)
-			if(other && other != holder)
-				break
-	if(!other || other == holder)
+		var/datum/component/artifact/other = target.GetComponent(/datum/component/artifact)
+		if(!other || other == holder || !other.suppress_for(suppress_time, delay_activation = TRUE))
+			return FALSE
+		note_activation_recipient(target)
+		return TRUE
+	if(!artifact_living_target(target))
 		return FALSE
-	other.suppress_for(duration())
+	var/mob/living/victim = target
+	var/list/candidates = victim.held_items + victim.get_equipped_items()
+	var/list/suppressed = list()
+	for(var/obj/item/item in candidates)
+		var/datum/component/artifact/other = item.GetComponent(/datum/component/artifact)
+		if(!other || other == holder || (other in suppressed))
+			continue
+		if(other.suppress_for(suppress_time, delay_activation = TRUE))
+			suppressed += other
+	if(!length(suppressed))
+		return FALSE
+	note_activation_recipient(victim)
 	return TRUE
 
 /datum/artifact_effect/code/relocate
@@ -1333,29 +1422,37 @@
 	aimed = TRUE
 	visualize_aimed_target = FALSE
 
-/datum/artifact_effect/code/relocate/on_trigger(event, mob/living/user, atom/target, obj/item/source)
+/datum/artifact_effect/code/relocate/on_trigger(event, mob/living/user, atom/target, obj/item/source, list/offer)
 	var/atom/movable/mover = target
 	if(!artifact_shift_eligible(mover))
 		return FALSE
-	var/distance = number("distance")
-	var/list/visible_tiles = view(7, user)
-	var/turf/destination
-	var/selected_direction
-	for(var/direction in shuffle(GLOB.cardinals))
-		var/turf/candidate = artifact_shift_destination(mover, direction, distance, visible_tiles)
-		if(candidate && (!destination || get_dist(mover, candidate) > get_dist(mover, destination)))
-			destination = candidate
-			selected_direction = direction
-	if(!destination)
-		return FALSE
-	if(isliving(mover) && mover != user)
-		var/mob/living/participant = mover
-		if(!participant.client || world.time < participant.artifact_shift_next_offer)
-			return FALSE
-		participant.artifact_shift_next_offer = world.time + 14 SECONDS
-		INVOKE_ASYNC(src, PROC_REF(confirm_shift), user, participant, get_turf(participant), destination, selected_direction, holder.wear_revision)
-		return TRUE
 	var/turf/origin = get_turf(mover)
+	var/turf/destination
+	var/list/visible_tiles = view(7, user)
+	if(offer)
+		if(holder.activation?.shift_offer != offer)
+			return FALSE
+		var/datum/weakref/destination_ref = offer["destination"]
+		destination = destination_ref?.resolve()
+		if(!destination || destination != artifact_shift_destination(mover, offer["direction"], get_dist(origin, destination), visible_tiles))
+			return FALSE
+	else
+		var/selected_direction
+		for(var/direction in shuffle(GLOB.cardinals))
+			var/turf/candidate = artifact_shift_destination(mover, direction, number("distance"), visible_tiles)
+			if(candidate && (!destination || get_dist(mover, candidate) > get_dist(mover, destination)))
+				destination = candidate
+				selected_direction = direction
+		if(!destination)
+			return FALSE
+		if(isliving(mover) && mover != user)
+			var/mob/living/participant = mover
+			var/static/list/russian_directions = list("north" = "на север", "south" = "на юг", "east" = "на восток", "west" = "на запад")
+			var/direction_name = LOWER_TEXT(dir2text(selected_direction))
+			var/distance = get_dist(origin, destination)
+			var/message = artifact_localize(participant, "[user] предлагает переместить вас артефактом на [distance] кл. [russian_directions[direction_name]].", "[user] offers to shift you [distance] tiles [direction_name] with an artifact.")
+			offer_shift(user, participant, message, destination, selected_direction)
+			return FALSE
 	if(!artifact_execute_shift(mover, destination))
 		return FALSE
 	note_activation_recipient(mover)
@@ -1365,26 +1462,35 @@
 /mob/living
 	var/tmp/artifact_shift_next_offer = 0
 
-/datum/artifact_effect/code/relocate/proc/confirm_shift(mob/living/user, mob/living/participant, turf/origin, turf/destination, direction, revision)
-	if(QDELETED(src) || !participant.client || !user.client || holder?.wearer != user)
+/// Waiting for another player must not suspend the signal chain or count as a successful cast.
+/datum/artifact_effect/code/proc/offer_shift(mob/living/user, mob/living/participant, message, turf/destination, direction)
+	if(!holder?.activation || holder.activation.shift_offer || !user.client || !participant.client || world.time < participant.artifact_shift_next_offer)
 		return
+	participant.artifact_shift_next_offer = world.time + 14 SECONDS
+	var/list/offer = list("direction" = direction, "destination" = WEAKREF(destination))
+	holder.activation.shift_offer = offer
+	to_chat(user, span_notice(artifact_localize(user, "Ожидаю согласия на перемещение.", "Waiting for consent to move.")))
+	INVOKE_ASYNC(src, PROC_REF(confirm_shift), WEAKREF(user), WEAKREF(participant), WEAKREF(user.loc), WEAKREF(participant.loc), holder.wear_revision, message, offer)
+
+/datum/artifact_effect/code/proc/confirm_shift(datum/weakref/user_ref, datum/weakref/participant_ref, datum/weakref/origin_ref, datum/weakref/partner_tile_ref, revision, message, list/offer)
+	var/mob/living/participant = participant_ref.resolve()
 	var/accept = artifact_localize(participant, "Согласиться", "Accept")
 	var/decline = artifact_localize(participant, "Отказаться", "Decline")
-	var/distance = get_dist(origin, destination)
-	var/static/list/russian_directions = list("north" = "на север", "south" = "на юг", "east" = "на восток", "west" = "на запад")
-	var/direction_name = LOWER_TEXT(dir2text(direction))
-	var/message = artifact_localize(participant, "[user] предлагает переместить вас артефактом на [distance] кл. [russian_directions[direction_name]].", "[user] offers to shift you [distance] tiles [direction_name] with an artifact.")
-	if(tgui_alert(participant, message, localized_name(participant), list(decline, accept), timeout = 8 SECONDS) != accept)
+	var/answer = tgui_alert(participant, message, localized_name(participant), list(decline, accept), timeout = 8 SECONDS)
+	if(QDELETED(src) || QDELETED(holder) || holder.wear_revision != revision || holder.activation?.shift_offer != offer)
 		return
-	if(QDELETED(src) || !user.client || !participant.client || holder?.wearer != user || holder.wear_revision != revision || user.stat != CONSCIOUS || world.time < holder.suppressed_until)
-		return
-	if(participant.loc != origin || !(participant in view(ARTIFACT_USE_RANGE, user)) || !artifact_shift_eligible(participant))
-		return
-	if(destination == artifact_shift_destination(participant, direction, distance, view(7, user)))
-		if(artifact_execute_shift(participant, destination))
-			var/style = artifact_resolve_activation(holder.settings["activation_style"], pool_flag, activation_hint)
-			holder.project_activation(participant, user, style)
-			play_spell_visual(type, origin, participant)
+	var/datum/action/cooldown/artifact_activate/action = holder.activation
+	var/mob/living/user = user_ref.resolve()
+	participant = participant_ref.resolve()
+	if(answer != accept)
+		if(user?.client)
+			to_chat(user, span_notice(artifact_localize(user, "Перемещение не подтверждено.", "The movement offer was not accepted.")))
+	else if(user?.client && user == holder.wearer && user.stat == CONSCIOUS)
+		var/valid = participant?.client && user.loc == origin_ref.resolve() && participant.loc == partner_tile_ref.resolve() && (participant in view(activation_range(), user)) && artifact_shift_eligible(participant) && action.IsAvailable()
+		if(!valid || !holder.trigger_effects(ARTIFACT_USE, user, participant, offer, src))
+			to_chat(user, span_notice(artifact_localize(user, "Условия изменились. Перемещение отменено.", "Conditions changed. The move was cancelled.")))
+	if(!QDELETED(action))
+		action.shift_offer = null
 
 /proc/artifact_shift_eligible(atom/movable/mover)
 	if(QDELETED(mover) || !isturf(mover.loc) || mover.anchored || mover.throwing || mover.pulledby || HAS_TRAIT(mover, TRAIT_NO_TELEPORT))
@@ -1478,6 +1584,7 @@
 	holder.project_activation(witness, user, style)
 
 /datum/artifact_effect/mirror
+	mask_hint = ARTIFACT_MASK_MOSAIC
 	pool_flag = ARTIFACT_POOL_CHAOS
 	events = ARTIFACT_USE
 	effect_color = "#BBC4E5"
@@ -1511,25 +1618,37 @@
 	if(target == user || !artifact_living_target(target))
 		return FALSE
 	var/list/boons = list()
-	SEND_SIGNAL(target, COMSIG_ARTIFACT_COLLECT_BOONS, boons)
+	SEND_SIGNAL(target, COMSIG_ARTIFACT_COLLECT_BOONS, boons, FALSE)
 	if(!length(boons))
 		return FALSE
 	var/list/boon = pick(boons)
 	return add_condition(user, boon["kind"], min(duration(), boon["duration"]), boon["strength"], tick_interval = boon["interval"])
 
 /datum/artifact_effect/mirror/crack
-	numeric_fields = "duration percent"
+	numeric_fields = "damage duration percent"
 	abstract = FALSE
 	name = "Треснувшее отражение"
-	summary = "Ослабляет защиту цели"
-	desc = "Временно увеличивает физический урон по выбранной цели."
+	summary = "Обращает усиления цели против неё"
+	desc = "Бьёт цель осколками. Если на цели есть временные артефактные усиления, урон умножается по их числу (до трёх), обходит временную защиту и делает цель уязвимой к физическому урону."
 	name_en = "Cracked Reflection"
-	summary_en = "Makes the target vulnerable"
-	desc_en = "Temporarily increases physical damage taken by the chosen target."
+	summary_en = "Turns the target's boons against them"
+	desc_en = "Strikes the target with shards. If the target has active artifact boons, deals multiplied damage (up to three), bypasses temporary guards, and leaves the target vulnerable to physical damage."
 	aimed = TRUE
 
 /datum/artifact_effect/mirror/crack/on_trigger(event, mob/living/user, mob/living/target)
-	return user != target && add_condition(target, "vulnerability", duration(), 1 + percent())
+	if(user == target || !artifact_living_target(target))
+		return FALSE
+	var/list/boons = list()
+	SEND_SIGNAL(target, COMSIG_ARTIFACT_COLLECT_BOONS, boons, TRUE)
+	var/boon_count = length(boons)
+	var/damage = number("damage") * clamp(boon_count, 1, 3)
+	var/landed = artifact_deal_damage(target, damage, bypass_temporary_guard = !!boon_count, count_guard = TRUE)
+	if(boon_count && add_condition(target, "vulnerability", duration(), 1 + percent()))
+		return TRUE
+	if(!landed)
+		return FALSE
+	note_activation_recipient(target)
+	return TRUE
 
 /datum/artifact_effect/mirror/exchange
 	numeric_fields = "guard percent"
@@ -1604,6 +1723,7 @@
 			. = TRUE
 
 /datum/artifact_effect/music
+	mask_hint = ARTIFACT_MASK_SILK
 	pool_flag = ARTIFACT_POOL_UTILITY
 	events = ARTIFACT_USE
 	effect_color = "#C0A4E7"
@@ -1764,6 +1884,7 @@
 	return ..()
 
 /datum/artifact_effect/absurd
+	mask_hint = ARTIFACT_MASK_WATCH
 	pool_flag = ARTIFACT_POOL_CHAOS
 	events = ARTIFACT_USE
 	effect_color = "#EC93BE"
@@ -1900,16 +2021,30 @@
 	abstract = FALSE
 	name = "Живая вода"
 	summary = "Залечивает раны выбранной цели"
-	desc = "Лечит раны и ожоги у носителя или выбранной цели."
+	desc = "Лечит раны и ожоги выбранной цели. При лечении другого существа остаток целительной силы возвращается носителю."
 	name_en = "Living Water"
 	summary_en = "Heals the chosen creature"
-	desc_en = "Heals wounds and burns on the wearer or a selected creature."
+	desc_en = "Heals wounds and burns. When healing someone else, unused healing flows back to the wearer."
 	aimed = TRUE
 
 /datum/artifact_effect/water/mend/on_trigger(event, mob/living/user, mob/living/target)
-	if(!artifact_living_target(target) || !(target.getBruteLoss() || target.getFireLoss()))
+	if(!artifact_living_target(target))
 		return FALSE
+	var/wounds = target.getBruteLoss()
+	var/burns = target.getFireLoss()
+	if(!wounds && !burns)
+		return fail_activation(artifact_localize(user, "У цели нет ран или ожогов.", "The target has no wounds or burns."))
 	target.heal_overall_damage(number("healing"), number("burn"))
+	if(target.getBruteLoss() + target.getFireLoss() >= wounds + burns)
+		return FALSE
+	note_activation_recipient(target)
+	if(target != user && (wounds < number("healing") || burns < number("burn")))
+		var/before = user.getBruteLoss() + user.getFireLoss()
+		user.heal_overall_damage(max(0, number("healing") - wounds), max(0, number("burn") - burns))
+		var/restored = before - user.getBruteLoss() - user.getFireLoss()
+		if(restored > 0)
+			note_activation_recipient(user)
+			notify_wearer(user, artifact_localize(user, "Обратный поток исцелил вас на [restored].", "The returning stream healed you for [restored]."), artifact_localize(user, "Капли возвращаются и затягивают ваши раны.", "Returning droplets mend your wounds."))
 	return TRUE
 
 /datum/artifact_effect/light/lantern
@@ -1948,25 +2083,36 @@
 	set_light(radius || 2, 1, 1.2, l_color = "#FFDFA1", l_on = TRUE)
 
 /datum/artifact_effect/charge
+	mask_hint = ARTIFACT_MASK_SKY
 	pool_flag = ARTIFACT_POOL_UTILITY
 	events = ARTIFACT_USE
 
 	effect_color = "#E8CA81"
 
 /datum/artifact_effect/charge/heal
-	numeric_fields = "charges burn healing"
+	numeric_fields = "charges burn healing ward_seconds"
 	abstract = FALSE
 	name = "Заряд исцеления"
 	summary = "Лечит раны и ожоги"
-	desc = "Тратит заряд и лечит раны и ожоги носителя."
+	desc = "Тратит заряд на лечение носителя. При здоровье до 50% или суммарных ранах и ожогах от половины запаса здоровья щит смягчит следующий удар на половину вылеченного урона."
 	name_en = "Charge of Restoration"
 	summary_en = "Spends a charge to heal"
-	desc_en = "Spends a charge to heal the wearer's wounds and burns."
+	desc_en = "Spends a charge to heal the wearer. If health is at or below half, or wounds and burns total at least half of maximum health, a brief ward absorbs half the amount restored on the next hit."
 
 /datum/artifact_effect/charge/heal/on_trigger(event, mob/living/user)
-	if(!user.getBruteLoss() && !user.getFireLoss())
-		return FALSE
+	var/injuries = user.getBruteLoss() + user.getFireLoss()
+	if(!injuries)
+		return fail_activation(artifact_localize(user, "У вас нет ран или ожогов. Заряд сохранён.", "You have no wounds or burns. No charge was spent."))
+	// Human health in this build excludes most physical wounds. Count them independently.
+	var/emergency = user.health <= user.maxHealth * 0.5 || injuries >= user.maxHealth * 0.5
 	user.heal_overall_damage(number("healing"), number("burn"))
+	var/restored = injuries - user.getBruteLoss() - user.getFireLoss()
+	if(restored <= 0)
+		return FALSE
+	note_activation_recipient(user)
+	var/ward = round(restored * 0.5, 0.1)
+	if(emergency && ward > 0 && add_condition(user, "shield", duration("ward_seconds"), ward))
+		notify_wearer(user, artifact_localize(user, "Следующий удар ослаблен на [ward] в течение [number("ward_seconds")] с.", "The next hit is reduced by [ward] for [number("ward_seconds")]s."), artifact_localize(user, "Поверх залеченных ран вспыхивает защитная плёнка.", "A protective film flashes over your healed wounds."))
 	return TRUE
 
 /datum/artifact_effect/charge/cleanse
@@ -2008,8 +2154,11 @@
 	desc_en = "Spends a charge to restore stamina."
 
 /datum/artifact_effect/charge/stamina/on_trigger(event, mob/living/user)
+	var/fatigue = user.stamina
+	if(fatigue <= 0 || HAS_TRAIT(user, TRAIT_NOSTAMINA))
+		return fail_activation(artifact_localize(user, "Вы не устали. Заряд сохранён.", "You are not tired. No charge was spent."))
 	user.adjust_stamina(-number("stamina"))
-	return TRUE
+	return user.stamina < fatigue
 
 /datum/artifact_effect/charge/mana
 	numeric_fields = "charges mana"
@@ -2023,9 +2172,10 @@
 
 /datum/artifact_effect/charge/mana/on_trigger(event, mob/living/user)
 	if(!user.mana_pool)
-		return FALSE
-	user.mana_pool.adjust_mana(number("mana"))
-	return TRUE
+		return fail_activation(artifact_localize(user, "У вас нет запаса маны. Заряд сохранён.", "You have no mana pool. No charge was spent."))
+	if(user.mana_pool.amount >= user.mana_pool.maximum_mana_capacity)
+		return fail_activation(artifact_localize(user, "Мана уже восполнена. Заряд сохранён.", "Your mana is full. No charge was spent."))
+	return user.mana_pool.adjust_mana(number("mana")) > 0
 
 /datum/artifact_effect/charge/evade
 	numeric_fields = "charges duration"
@@ -2106,10 +2256,10 @@
 	abstract = FALSE
 	name = "Зачарованная защита"
 	summary = "Смягчает входящий урон"
-	desc = "Смягчает каждый входящий удар, пока предмет экипирован."
+	desc = "Смягчает каждый входящий удар. Из нескольких таких зачарований действует самое сильное."
 	name_en = "Enchanted Defense"
 	summary_en = "Reduces damage while equipped"
-	desc_en = "Absorbs part of each hit while equipped."
+	desc_en = "Absorbs part of each hit. Only the strongest copy applies."
 
 /datum/artifact_effect/passive/armor/on_equip(mob/living/user, obj/item/source)
 	ADD_TRAIT(user, TRAIT_ARTIFACT_DAMAGE_RECEIVER, REF(src))
@@ -2122,7 +2272,11 @@
 
 /datum/artifact_effect/passive/armor/proc/protect(datum/source, list/hit)
 	SIGNAL_HANDLER
-	hit["damage"] = max(0, hit["damage"] - number("guard"))
+	var/already_blocked = hit["artifact_passive_guard"] || 0
+	var/guard = number("guard")
+	if(guard > already_blocked)
+		hit["damage"] = max(0, hit["damage"] - (guard - already_blocked))
+		hit["artifact_passive_guard"] = guard
 
 /datum/artifact_effect/passive/health
 	numeric_fields = "health"
@@ -2261,7 +2415,7 @@
 		return FALSE
 	. = FALSE
 	for(var/mob/living/nearby in view(radius, tile))
-		if(nearby != user && artifact_deal_damage(nearby, damage, damage_type))
+		if(nearby != user && artifact_deal_damage(nearby, damage, damage_type, count_guard = TRUE))
 			note_activation_recipient(nearby)
 			. = TRUE
 
@@ -2304,6 +2458,16 @@
 	desc = "Мы подхватили один и тот же жест."
 	desc_en = "We joined in the same gesture."
 	stress_change = -2
+
+/datum/stress_event/artifact_mood/sweet_comfort
+	desc = "Медовое тепло успокаивает душу."
+	desc_en = "Honeyed warmth soothes my spirits."
+	stress_change = -3
+
+/datum/stress_event/artifact_mood/hearth_warmth
+	desc = "Тепло очага снимает усталость и тревогу."
+	desc_en = "The warmth of the hearth eases my weariness."
+	stress_change = -3
 
 /datum/artifact_effect/code/swap_position
 	automatic_spell_visual = FALSE
@@ -2349,35 +2513,15 @@
 	play_spell_visual(type, origin, destination)
 	return TRUE
 
-/datum/artifact_effect/code/swap_position/on_trigger(event, mob/living/user, atom/movable/target)
+/datum/artifact_effect/code/swap_position/on_trigger(event, mob/living/user, atom/movable/target, obj/item/source, list/offer)
 	if(!can_swap(user, target))
 		return FALSE
-	if(isitem(target))
+	if(isitem(target) || (offer && holder.activation?.shift_offer == offer))
 		return exchange_places(user, target)
 	var/mob/living/partner = target
-	if(!partner.client || world.time < partner.artifact_shift_next_offer)
-		return FALSE
-	partner.artifact_shift_next_offer = world.time + 14 SECONDS
-	INVOKE_ASYNC(src, PROC_REF(confirm_swap), WEAKREF(user), WEAKREF(partner), WEAKREF(user.loc), WEAKREF(partner.loc), holder.wear_revision)
-	return TRUE
-
-/datum/artifact_effect/code/swap_position/proc/confirm_swap(datum/weakref/user_ref, datum/weakref/partner_ref, datum/weakref/origin_ref, datum/weakref/destination_ref, revision)
-	var/mob/living/user = user_ref.resolve()
-	var/mob/living/partner = partner_ref.resolve()
-	if(QDELETED(src) || !user?.client || !partner?.client || holder?.wearer != user)
-		return
 	var/message = artifact_localize(partner, "[user] предлагает поменяться местами.", "[user] offers to swap positions.")
-	var/accept = artifact_localize(partner, "Согласиться", "Accept")
-	var/decline = artifact_localize(partner, "Отказаться", "Decline")
-	if(tgui_alert(partner, message, localized_name(partner), list(decline, accept), timeout = 8 SECONDS) != accept)
-		return
-	user = user_ref.resolve()
-	partner = partner_ref.resolve()
-	if(QDELETED(src) || !user?.client || !partner?.client || holder?.wearer != user || holder.wear_revision != revision || user.loc != origin_ref.resolve() || partner.loc != destination_ref.resolve() || !can_swap(user, partner))
-		return
-	if(exchange_places(user, partner) && !QDELETED(src))
-		var/style = artifact_resolve_activation(holder.settings["activation_style"], pool_flag, activation_hint)
-		holder.project_activation(partner, user, style)
+	offer_shift(user, partner, message, user.loc)
+	return FALSE
 
 /datum/artifact_effect/code/pocket_stash
 	abstract = FALSE
@@ -2459,3 +2603,189 @@
 	clear_conditions()
 	var/mutable_appearance/disguise = new(model.appearance)
 	return add_condition(user, "mimic", duration(), disguise)
+
+/datum/artifact_effect/dark/shadow_fang
+	numeric_fields = "damage duration percent"
+	abstract = FALSE
+	name = "Клык тени"
+	summary = "Усиливает удары из темноты"
+	desc = "Если носитель или цель находятся в темноте, попадание наносит дополнительный урон и ненадолго делает носителя полупрозрачным."
+	name_en = "Shadow Fang"
+	summary_en = "Empowers strikes in darkness"
+	desc_en = "When either the wearer or the target stands in darkness, a hit deals bonus damage and briefly turns the wearer translucent."
+	pool_flag = ARTIFACT_POOL_COMBAT
+	allowed_categories = ARTIFACT_CAT_WEAPON
+	events = ARTIFACT_HIT
+
+/datum/artifact_effect/dark/shadow_fang/on_trigger(event, mob/living/user, mob/living/target)
+	if(!artifact_living_target(target))
+		return FALSE
+	var/turf/user_turf = get_turf(user)
+	var/turf/target_turf = get_turf(target)
+	var/in_dark = (user_turf && user_turf.get_lumcount() <= LIGHTING_TILE_IS_DARK) || (target_turf && target_turf.get_lumcount() <= LIGHTING_TILE_IS_DARK)
+	if(!in_dark)
+		return FALSE
+	if(!artifact_deal_damage(target, number("damage")))
+		return FALSE
+	add_condition(user, "stealth", duration(), 1 - percent())
+	note_activation_recipient(target)
+	return TRUE
+
+/datum/artifact_effect/blood/crimson_feast
+	numeric_fields = "damage stamina"
+	abstract = FALSE
+	name = "Алая жатва"
+	summary = "Питается кровью цели"
+	desc = "Если цель кровоточит или стоит в луже крови, удар поглощает кровь на земле, наносит дополнительный урон и возвращает выносливость носителю."
+	name_en = "Crimson Harvest"
+	summary_en = "Feeds on blood at the target"
+	desc_en = "If the target is bleeding or standing in blood, the hit consumes a blood puddle, deals bonus damage, and restores the wearer's stamina."
+
+/datum/artifact_effect/blood/crimson_feast/on_trigger(event, mob/living/user, mob/living/target)
+	if(!artifact_living_target(target))
+		return FALSE
+	var/turf/tile = get_turf(target)
+	var/obj/effect/decal/cleanable/blood/puddle = tile ? (locate(/obj/effect/decal/cleanable/blood) in tile) : null
+	if(!puddle && target.get_bleed_rate() <= 0)
+		return FALSE
+	if(!artifact_deal_damage(target, number("damage")))
+		return FALSE
+	if(!QDELETED(puddle))
+		qdel(puddle)
+	user.adjust_stamina(-number("stamina"))
+	note_activation_recipient(target)
+	return TRUE
+
+/datum/artifact_effect/fire/hearth_keeper
+	automatic_spell_visual = FALSE
+	numeric_fields = "radius duration stamina"
+	abstract = FALSE
+	name = "Хранитель очага"
+	summary = "Разжигает очаг и согревает у огня"
+	desc = "По потухшему очагу или костру — подкидывает топливо и зажигает его. По себе или горящему очагу — если рядом горит огонь, восстанавливает выносливость и успокаивает носителя и ближайших союзников."
+	name_en = "Hearth Keeper"
+	summary_en = "Kindles hearths and warms allies by the fire"
+	desc_en = "Target an unlit hearth or fire to refuel and kindle it. Target yourself or a burning fire while near a lit hearth to restore stamina and ease stress for yourself and nearby allies."
+	pool_flag = ARTIFACT_POOL_UTILITY
+	allowed_categories = ARTIFACT_CAT_ALL
+	events = ARTIFACT_USE
+	aimed = TRUE
+
+/datum/artifact_effect/fire/hearth_keeper/on_trigger(event, mob/living/user, atom/target)
+	if(istype(target, /obj/machinery/light/fueled))
+		var/obj/machinery/light/fueled/hearth = target
+		if(!hearth.on)
+			var/old_fuel = hearth.fueluse
+			if(initial(hearth.fueluse) > 0)
+				hearth.fueluse = min(initial(hearth.fueluse), max(hearth.fueluse, 0) + 10 MINUTES)
+			hearth.fire_act()
+			if(!hearth.on)
+				hearth.fueluse = old_fuel
+				return FALSE
+			note_activation_recipient(hearth)
+			play_spell_visual(type, hearth, hearth)
+			return TRUE
+	else if(target != user)
+		return FALSE
+	var/radius = number("radius")
+	var/obj/machinery/light/fueled/lit_hearth
+	if(istype(target, /obj/machinery/light/fueled))
+		var/obj/machinery/light/fueled/chosen = target
+		if(get_dist(user, chosen) > radius)
+			return fail_activation(artifact_localize(user, "Подойдите к очагу на [radius] кл. или ближе.", "Move within [radius] tiles of the hearth."))
+		lit_hearth = chosen
+	if(!lit_hearth)
+		for(var/obj/machinery/light/fueled/candidate in view(radius, user))
+			if(candidate.on)
+				lit_hearth = candidate
+				break
+	if(!lit_hearth)
+		return fail_activation(artifact_localize(user, "Для обогрева нужен горящий очаг в радиусе [radius] кл.", "You need a lit hearth within [radius] tiles to share its warmth."))
+	for(var/mob/living/nearby in view(radius, user))
+		if(artifact_living_target(nearby) && (nearby == user || user.ai_targeting_ally_check(nearby, ignore_neutral = TRUE)))
+			nearby.adjust_stamina(-number("stamina"))
+			add_condition(nearby, "mood", duration(), /datum/stress_event/artifact_mood/hearth_warmth)
+	play_spell_visual(type, lit_hearth, user, radius = radius)
+	return TRUE
+
+/datum/artifact_effect/wind/feather_fall
+	numeric_fields = "radius distance"
+	abstract = FALSE
+	name = "Пёрышко ветра"
+	summary = "Смягчает падение с высоты"
+	desc = "Пока предмет экипирован, гасит урон и вращение при падении с высоты. Падение с двух и более уровней поднимает вихрь, отталкивающий существ вокруг."
+	name_en = "Feather Fall"
+	summary_en = "Cushions falls from height"
+	desc_en = "While equipped, cancels fall damage and landing spin. Falling two or more levels unleashes a gust that pushes nearby creatures away."
+	allowed_categories = ARTIFACT_CAT_ALL
+	events = ARTIFACT_WEAR
+
+/datum/artifact_effect/wind/feather_fall/on_equip(mob/living/user, obj/item/source)
+	RegisterSignal(user, COMSIG_LIVING_Z_IMPACT, PROC_REF(on_z_impact))
+
+/datum/artifact_effect/wind/feather_fall/on_unequip(mob/living/user, obj/item/source)
+	UnregisterSignal(user, COMSIG_LIVING_Z_IMPACT)
+	return ..()
+
+/datum/artifact_effect/wind/feather_fall/proc/on_z_impact(mob/living/source, levels, turf/impacted_turf)
+	SIGNAL_HANDLER
+	if(levels >= 2)
+		for(var/mob/living/nearby in view(number("radius"), source))
+			if(nearby != source && artifact_push(source, nearby, number("distance")))
+				note_activation_recipient(nearby)
+	return ZIMPACT_CANCEL_DAMAGE | ZIMPACT_NO_SPIN
+
+/datum/artifact_effect/sweet/tipsy_flask
+	numeric_fields = "duration stamina"
+	abstract = FALSE
+	name = "Хмельной отголосок"
+	summary = "Опьяняет цель или протрезвляет носителя"
+	desc = "На другом существе усиливает опьянение и кружит голову при сильном хмеле. На себе сжигает часть опьянения, возвращая выносливость."
+	name_en = "Tipsy Echo"
+	summary_en = "Intoxicates a target or sobers the wearer"
+	desc_en = "Intoxicates another creature and makes it dizzy at high drunkenness. Used on yourself, burns away part of your drunkenness to restore stamina."
+	pool_flag = ARTIFACT_POOL_CHAOS
+	allowed_categories = ARTIFACT_CAT_ALL
+	aimed = TRUE
+
+/datum/artifact_effect/sweet/tipsy_flask/on_trigger(event, mob/living/user, mob/living/target)
+	if(!iscarbon(target) || !artifact_living_target(target))
+		return FALSE
+	var/mob/living/carbon/carbon_target = target
+	if(carbon_target == user)
+		if(carbon_target.drunkenness <= 0)
+			return fail_activation(artifact_localize(user, "Вы уже трезвы. Выберите другую цель.", "You are already sober. Choose another target."))
+		var/burned = min(carbon_target.drunkenness, 30)
+		carbon_target.drunkenness = max(0, carbon_target.drunkenness - burned)
+		carbon_target.adjust_stamina(-number("stamina"))
+		note_activation_recipient(carbon_target)
+		return TRUE
+	carbon_target.drunkenness += 15
+	if(carbon_target.drunkenness >= 21)
+		carbon_target.apply_status_effect(/datum/status_effect/buff/drunk)
+		carbon_target.adjust_dizzy(duration())
+	note_activation_recipient(carbon_target)
+	return TRUE
+
+/datum/artifact_effect/sound/hush_bell
+	numeric_fields = "control_seconds"
+	abstract = FALSE
+	name = "Колокол немоты"
+	summary = "Лишает цель голоса"
+	desc = "Тихий звон колокольчика временно накладывает немоту на выбранную цель."
+	name_en = "Bell of Hush"
+	summary_en = "Silences the chosen target"
+	desc_en = "A soft chime temporarily silences the selected target."
+	pool_flag = ARTIFACT_POOL_CHAOS
+	allowed_categories = ARTIFACT_CAT_ALL
+	events = ARTIFACT_USE
+	aimed = TRUE
+
+/datum/artifact_effect/sound/hush_bell/on_trigger(event, mob/living/user, mob/living/target)
+	if(target == user || !artifact_living_target(target))
+		return FALSE
+	target.adjust_silence(duration("control_seconds"))
+	playsound(target, 'sound/items/servant_bell.ogg', 20, TRUE, -4)
+	to_chat(target, span_warning(artifact_localize(target, "Тихий звон заглушает ваш голос.", "A soft chime steals away your voice.")))
+	note_activation_recipient(target)
+	return TRUE

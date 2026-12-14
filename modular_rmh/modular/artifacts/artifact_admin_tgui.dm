@@ -75,6 +75,8 @@
 	return list(
 		"language" = get_preferred_ui_language(user),
 		"effectCatalog" = effect_data,
+		"resonances" = resonance_catalog(user),
+		"finishPreviews" = artifact_finish_previews(),
 		"debuffCatalog" = debuff_data,
 		"storyEffect" = "[/datum/artifact_effect/story]",
 		"morphEffect" = "[/datum/artifact_effect/erp_gender_morph]",
@@ -83,7 +85,6 @@
 		"heightEffect" = "[/datum/artifact_effect/erp/body/tall]",
 		"heightLimits" = list(ARTIFACT_MIN_HEIGHT, ARTIFACT_MAX_HEIGHT),
 		"growthLimit" = ARTIFACT_MAX_BREASTS_SIZE,
-		"cooldownLimits" = list(ARTIFACT_MIN_ACTIVATION_SECONDS, ARTIFACT_MAX_ACTIVATION_SECONDS),
 		"organLimits" = list("chest" = list(MIN_BREASTS_SIZE, ARTIFACT_MAX_BREASTS_SIZE), "belly" = list(MIN_BELLY_SIZE, ARTIFACT_MAX_BELLY_SIZE), "butt" = list(MIN_BUTT_SIZE, ARTIFACT_MAX_BUTT_SIZE)),
 	)
 
@@ -125,18 +126,19 @@
 	data["craftingEnabled"] = GLOB.artifact_crafting_enabled
 	data["lootEnabled"] = GLOB.artifact_loot_enabled
 	data["lootChance"] = GLOB.artifact_loot_chance
-	data["autoCooldownMax"] = artifact_cooldown_ceiling(rarity)
+	data["cooldownLimits"] = list(ARTIFACT_MIN_ACTIVATION_SECONDS, artifact_cooldown_ceiling(rarity))
 	data["rollCeiling"] = artifact_roll_ceiling(rarity)
-	data["effectNumbers"] = number_controls(user, data["rollCeiling"])
+	data["effectNumbers"] = number_controls(user)
 	var/datum/artifact_effect/theme = length(effects) ? effects[1] : null
 	var/datum/artifact_effect/activation_theme = get_activation_theme()
+	data["autoResonance"] = artifact_resonance_id(effects, "auto")
 	data["autoMask"] = artifact_resolve_mask(ARTIFACT_MASK_AUTO, theme ? initial(theme.pool_flag) : pools, theme ? initial(theme.mask_hint) : null)
 	data["autoActivation"] = artifact_resolve_activation(ARTIFACT_ACT_AUTO, activation_theme ? initial(activation_theme.pool_flag) : pools, activation_theme ? initial(activation_theme.activation_hint) : null)
 	data["status"] = status
 	data["error"] = error
 	return data
 
-/datum/artifact_constructor/proc/number_controls(mob/user, ceiling)
+/datum/artifact_constructor/proc/number_controls(mob/user)
 	var/list/results = list()
 	var/list/catalog = artifact_parameter_catalog()
 	var/list/all_numbers = settings["effect_numbers"]
@@ -149,7 +151,7 @@
 		var/list/controls = list()
 		for(var/field in fields)
 			var/list/info = catalog[field]
-			controls += list(list("id" = field, "label" = artifact_localize(user, info[2], info[1]), "min" = artifact_parameter_min(info), "max" = info[3], "rollMax" = min(ceiling, info[3]), "value" = current?[field]))
+			controls += list(list("id" = field, "label" = artifact_localize(user, info[2], info[1]), "min" = artifact_parameter_min(info), "max" = info[3], "rollMax" = artifact_field_ceiling(entry, field, rarity, info[3]), "value" = current?[field]))
 		results += list(list("id" = id, "name" = artifact_localize(user, initial(entry.name), initial(entry.name_en) || initial(entry.name)), "fields" = controls))
 	return results
 
@@ -166,7 +168,9 @@
 	var/list/saved_debuffs = design["debuffs"]
 	effects = saved_effects.Copy()
 	debuffs = saved_debuffs.Copy()
-	settings = artifact_settings(design["settings"])
+	settings = artifact_settings(design["settings"], rarity)
+	// The editor owns its nested lists, even when a preset was loaded from the shared cache.
+	settings["effect_numbers"] = artifact_prepare_numbers(effects, debuffs, settings["effect_numbers"])
 
 /datum/artifact_constructor/proc/select_item(obj/item/item)
 	QDEL_NULL(visual_preview)
@@ -185,6 +189,7 @@
 		effects.Cut(rarity + 1)
 	if(length(debuffs) > rarity)
 		debuffs.Cut(rarity + 1)
+	check_resonance()
 
 /datum/artifact_constructor/proc/set_status(message, failed = FALSE)
 	status = message
@@ -192,13 +197,32 @@
 	return TRUE
 
 /datum/artifact_constructor/proc/randomize(mob/user)
-	var/list/rolled = artifact_roll_effects(item_type, rarity, pools)
+	var/list/rolled = artifact_roll_effects(item_type, rarity, pools, settings["stability"])
 	if(!rolled)
 		return set_status(artifact_localize(user, "В выбранных пулах нет совместимых свойств.", "There are no compatible effects in the selected pools."), TRUE)
 	effects = rolled["effects"]
 	debuffs = rolled["debuffs"]
+	check_resonance()
 	settings["effect_numbers"] = artifact_prepare_numbers(effects, debuffs, null, rarity)
 	return set_status(artifact_localize(user, "Свойства и побочные эффекты выбраны случайно.", "Effects and distortions were rolled."))
+
+/datum/artifact_constructor/proc/legacy_parameter_summary(mob/user, list/design)
+	var/list/catalog = artifact_parameter_catalog()
+	var/list/lines = list()
+	var/list/review = design["review_fields"]
+	for(var/datum/artifact_effect/entry as anything in review)
+		var/list/values = design["settings"]["effect_numbers"]["[entry]"]
+		var/list/old_labels = list()
+		var/list/new_labels = list()
+		for(var/field in values)
+			var/list/info = catalog[field]
+			old_labels += "[artifact_localize(user, info[2], info[1])] [values[field]]"
+		for(var/field in review[entry])
+			var/list/info = catalog[field]
+			new_labels += artifact_localize(user, info[2], info[1])
+		var/label = artifact_localize(user, initial(entry.name), initial(entry.name_en))
+		lines += "[label] — [jointext(old_labels, ", ")] → [jointext(new_labels, ", ")]"
+	return jointext(lines, "\n")
 
 /datum/artifact_constructor/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -242,16 +266,21 @@
 			return TRUE
 		if("set_rarity")
 			rarity = artifact_number(params["value"], rarity, ARTIFACT_RARITY_COMMON, ARTIFACT_RARITY_LEGENDARY)
+			settings = artifact_settings(settings, rarity)
 			prune_selection()
 			return TRUE
 		if("set_mask")
 			mask = artifact_normalize_mask(params["value"])
 			return TRUE
 		if("roll_mask")
-			mask = pick(ARTIFACT_MASK_DIRTY, ARTIFACT_MASK_GLOW, ARTIFACT_MASK_DISTORT, ARTIFACT_MASK_BRIGHT, ARTIFACT_MASK_EMBER, ARTIFACT_MASK_RUNE, ARTIFACT_MASK_LEGACY_PULSE, ARTIFACT_MASK_OBJECT_AURA)
+			mask = artifact_roll_mask()
 			return TRUE
 		if("preview_mask")
 			return preview_mask(user)
+		if("choose_resonance")
+			return choose_resonance(user, params["id"])
+		if("preview_resonance")
+			return preview_resonance(user, params["id"])
 		if("preview_activation")
 			return preview_activation(user)
 		if("set_color")
@@ -269,10 +298,10 @@
 			return TRUE
 		if("set_setting")
 			var/key = params["key"]
-			if(!istext(key) || !(key in list("story_text", "whisper_word", "chest_size", "belly_size", "butt_size", "growth", "height", "activation_style", "spell_visibility", "cooldown_seconds")))
+			if(!istext(key) || !(key in list("story_text", "whisper_word", "chest_size", "belly_size", "butt_size", "growth", "height", "activation_style", "spell_visibility", "cooldown_seconds", "resonance_ru", "resonance_en")))
 				return FALSE
 			settings[key] = params["value"]
-			settings = artifact_settings(settings)
+			settings = artifact_settings(settings, rarity)
 			return TRUE
 		if("set_effect_number")
 			var/id = params["id"]
@@ -328,6 +357,13 @@
 		if("save_preset")
 			var/preset_name = artifact_preset_name(params["name"])
 			var/list/design = current_design()
+			var/list/existing = GLOB.artifact_saved_presets[preset_name]
+			if(existing?["review_fields"])
+				var/overwrite = artifact_localize(user, "Заменить", "Replace")
+				var/warning = artifact_localize(user, "Старые параметры будут заменены текущими. Для сохранения обеих версий задайте другое имя.", "Current settings will replace the old values. Use a different name to keep both versions.")
+				var/choice = tgui_alert(user, "[warning]\n[legacy_parameter_summary(user, existing)]", preset_name, list(artifact_localize(user, "Отмена", "Cancel"), overwrite))
+				if(QDELETED(src) || !can_access(user) || choice != overwrite || GLOB.artifact_saved_presets[preset_name] != existing)
+					return FALSE
 			if(!save_artifact_preset(preset_name, design))
 				return set_status(artifact_localize(user, "Не удалось сохранить пресет. Проверьте имя, число свойств и файл пресетов.", "Could not save the preset. Check its name, effect count and the preset file."), TRUE)
 			log_admin("[key_name(user)] saved artifact preset [preset_name].")
@@ -337,6 +373,26 @@
 			var/list/design = GLOB.artifact_saved_presets[preset_name]
 			if(!design)
 				return set_status(artifact_localize(user, "Пресет больше недоступен.", "That preset is no longer available."), TRUE)
+			if(design["review_fields"] && action != "delete_preset")
+				var/manual = artifact_localize(user, "Настроить", "Edit")
+				var/automatic = artifact_localize(user, "Автоподбор", "Auto")
+				var/warning = artifact_localize(user, "Свойства изменились. Совместимые числа сохранятся. Задайте новые значения вручную или подберите их по редкости. Исходный пресет останется в файле.", "Properties changed. Compatible values stay. Edit the new settings or roll them by rarity. The stored preset stays unchanged.")
+				var/summary = legacy_parameter_summary(user, design)
+				var/datum/weakref/selected = target_ref
+				var/choice = tgui_alert(user, "[warning]\n[summary]", preset_name, list(artifact_localize(user, "Отмена", "Cancel"), manual, automatic))
+				if(QDELETED(src) || !can_access(user) || GLOB.artifact_saved_presets[preset_name] != design || selected != target_ref)
+					return FALSE
+				if(choice == manual)
+					load_design(design)
+					to_chat(user, span_notice(summary))
+					return set_status(artifact_localize(user, "Проверьте новые числа в разделе «Детальная настройка». Предмет и файл не изменены.", "Review the new values in Detailed Settings. The item and file are unchanged."))
+				if(choice != automatic)
+					return FALSE
+				design = design.Copy()
+				var/list/options = artifact_settings(design["settings"])
+				options["effect_numbers"] = artifact_prepare_numbers(design["effects"], design["debuffs"], options["effect_numbers"], design["rarity"])
+				design["settings"] = options
+				design -= "review_fields"
 			if(action == "load_preset")
 				load_design(design)
 				return set_status(artifact_localize(user, "Пресет «[preset_name]» загружен.", "Preset “[preset_name]” loaded."))
@@ -364,7 +420,71 @@
 		if(!(path in selection))
 			return FALSE
 		selection -= path
+		check_resonance()
 	return TRUE
+
+/datum/artifact_constructor/proc/resonance_catalog(mob/user)
+	var/static/list/thumbnails = list()
+	var/list/result = list()
+	var/list/pairs = artifact_resonances()
+	for(var/id in pairs)
+		var/datum/artifact_resonance/pair = pairs[id]
+		var/state = pair.profile.icon_state
+		if(!thumbnails[state])
+			thumbnails[state] = icon2base64(icon(pair.profile.icon_file, state, SOUTH, 6))
+		result += list(list(
+			"id" = id,
+			"icon" = thumbnails[state],
+			"title" = pair.title(user),
+			"color" = pair.color,
+			"first" = "[pair.first]",
+			"second" = "[pair.second]",
+			"ru" = pair.line_ru,
+			"en" = pair.line_en,
+		))
+	return result
+
+/// A custom line belongs to one specific pair, even when the rest of the design changes.
+/datum/artifact_constructor/proc/check_resonance()
+	var/mode = settings["resonance"]
+	if(mode != "auto" && mode != "none" && !artifact_resonance_id(effects, mode))
+		set_resonance("auto")
+
+/datum/artifact_constructor/proc/set_resonance(id)
+	if(settings["resonance"] != id)
+		settings["resonance_ru"] = ""
+		settings["resonance_en"] = ""
+		settings["resonance"] = id
+
+/datum/artifact_constructor/proc/choose_resonance(mob/user, id)
+	if(!istext(id))
+		return FALSE
+	if(id == "none" || id == "auto")
+		set_resonance(id)
+		return TRUE
+	var/list/pairs = artifact_resonances()
+	var/datum/artifact_resonance/pair = pairs[id]
+	if(!pair)
+		return FALSE
+	var/list/proposed = effects | list(pair.first, pair.second)
+	if(!artifact_valid_selection(item_type, rarity, pools, proposed, debuffs))
+		return set_status(artifact_localize(user, "Проверьте основу, пулы и свободные места для обоих свойств.", "Check the item, pools and available slots for both properties."), TRUE)
+	effects = proposed
+	set_resonance(id)
+	return set_status(artifact_localize(user, "Выбрано сочетание «[pair.title(user)]».", "Selected “[pair.title(user)]”."))
+
+/datum/artifact_constructor/proc/preview_resonance(mob/user, id)
+	if(!istext(id) || !user?.client)
+		return FALSE
+	var/list/pairs = artifact_resonances()
+	var/datum/artifact_resonance/pair = pairs[id]
+	if(!pair)
+		return FALSE
+	QDEL_NULL(visual_preview)
+	visual_preview = new(user, pair.profile.lifetime)
+	var/image/sample = visual_preview.make_image(pair.profile.icon_file, pair.profile.icon_state, 220)
+	visual_preview.show_private(sample, list(user.client))
+	return set_status(artifact_localize(user, "Только вы видите пробную анимацию. Свойства не применялись.", "Only you can see this preview. No properties were applied."))
 
 /datum/artifact_constructor/proc/get_activation_theme()
 	for(var/datum/artifact_effect/entry as anything in effects)
@@ -384,7 +504,7 @@
 	sample.appearance = item.appearance
 	sample.override = TRUE
 	sample.filters = null
-	var/list/filter_data = artifact_mask_filter(mode, ink, TRUE, item.icon)
+	var/list/filter_data = artifact_mask_filter(mode, ink, TRUE, item.icon, tint)
 	if(filter_data)
 		sample.filters = list(filter(arglist(filter_data)))
 	visual_preview = new(item, 3 SECONDS, null, item)

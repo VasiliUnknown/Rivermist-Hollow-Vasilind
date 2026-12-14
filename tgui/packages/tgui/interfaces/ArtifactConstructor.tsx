@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Dropdown,
+  Icon,
   Input,
   LabeledList,
   NoticeBox,
@@ -40,8 +41,21 @@ type NumericField = {
   rollMax: number;
   value: number | null;
 };
+type Resonance = {
+  id: string;
+  title: string;
+  first: string;
+  second: string;
+  color: string;
+  icon: string;
+  ru: string;
+  en: string;
+};
 type Settings = Record<`${Organ}_size`, number> & {
   activation_style: number;
+  resonance: string;
+  resonance_ru: string;
+  resonance_en: string;
   spell_visibility: number;
   cooldown_seconds: number;
   growth: number;
@@ -71,8 +85,14 @@ type Data = {
   debuffCatalog: CatalogEntry[];
   effectNumbers: { id: string; name: string; fields: NumericField[] }[];
   autoActivation: number;
-  autoCooldownMax: number;
+  autoResonance: string | null;
+  resonances: Resonance[];
   autoMask: number;
+  finishPreviews: {
+    masks: Record<string, string>;
+    animations: Record<string, string>;
+    paletteStart: number;
+  };
   cooldownLimits: Limits;
   rollCeiling: number;
   organLimits: Record<Organ, Limits>;
@@ -121,6 +141,18 @@ const masks: Choices = {
   11: ['Match effect or pool', 'По эффекту или пулу'],
   12: ['Pulsing edge', 'Импульс'],
   13: ['Item aura', 'Аура предмета'],
+  14: ['Golden seams', 'Золотые швы'],
+  15: ['Frost fern', 'Морозный папоротник'],
+  16: ['Ripple pool', 'Заводь'],
+  17: ['Serpent enamel', 'Змеиная эмаль'],
+  18: ['Star chart', 'Карта звёзд'],
+  19: ['Amber honeycomb', 'Янтарные соты'],
+  20: ['Living filigree', 'Живая филигрань'],
+  21: ['Abyssal eyes', 'Очи бездны'],
+  22: ['Malachite bands', 'Малахитовый срез'],
+  23: ['Plum blossom', 'Сливовый цвет'],
+  24: ['Peacock plumes', 'Павлинье перо'],
+  25: ['Moonlit glass', 'Лунный витраж'],
 };
 
 const spellVisibilityModes: Choices = {
@@ -146,6 +178,14 @@ const activationStyles: Choices = {
   14: ['Blessing', 'Благословение'],
   15: ['Counterspell pulse', 'Антимагический импульс'],
   16: ['Classic sparks', 'Классические искры'],
+  17: ['Moon moth', 'Лунная моль'],
+  18: ['Twin moon koi', 'Карпы двух лун'],
+  19: ['Hourglass', 'Песочные часы'],
+  20: ['Wild rose', 'Дикая роза'],
+  21: ['Ink raven', 'Ворон из туши'],
+  22: ['Amethyst cluster', 'Аметистовая друза'],
+  23: ['Crown of tides', 'Корона прилива'],
+  24: ['Night lotus', 'Ночной лотос'],
 };
 
 const pools: [number, ...Translation][] = [
@@ -167,6 +207,7 @@ const categories: [number, ...Translation][] = [
 const tabs = [
   ['base', 'Base & Rarity', 'База и редкость'],
   ['effects', 'Effects & Distortions', 'Эффекты и искажения'],
+  ['resonance', 'Pairs', 'Сочетания'],
   ['visuals', 'Detailed Settings', 'Детальная настройка'],
   ['presets', 'Presets & Global Rules', 'Пресеты и общие настройки'],
 ];
@@ -196,6 +237,9 @@ export function ArtifactConstructor() {
         </Tabs>
         {tab === 'base' && <BaseSection data={data} act={act} t={t} />}
         {tab === 'effects' && <EffectsSection data={data} act={act} t={t} />}
+        {tab === 'resonance' && (
+          <ResonanceSection data={data} act={act} t={t} />
+        )}
         {tab === 'visuals' && <VisualSection data={data} act={act} t={t} />}
         {tab === 'presets' && <PresetsSection data={data} act={act} t={t} />}
       </Window.Content>
@@ -330,11 +374,9 @@ function BaseSection({ data, act, t }: SectionProps) {
           >
             {t('Automatic', 'Автоматически')}
           </Button>
-          {!data.settings.cooldown_seconds && (
-            <Box as="span" ml={1} color="label">
-              {data.cooldownLimits[0]}–{data.autoCooldownMax} {t('s', 'с')}
-            </Box>
-          )}
+          <Box as="span" ml={1} color="label">
+            {data.cooldownLimits[0]}–{data.cooldownLimits[1]} {t('s', 'с')}
+          </Box>
         </LabeledList.Item>
       </LabeledList>
     </Section>
@@ -555,10 +597,209 @@ function EffectRow({
   );
 }
 
+function ResonanceSection({ data, act, t }: SectionProps) {
+  const { effects, settings, autoResonance, resonances, effectCatalog } = data;
+  const [inspected, setInspected] = useState('');
+  const mode = settings.resonance;
+  const active = mode === 'auto' ? autoResonance : mode;
+  const current = resonances.find((entry) => entry.id === active);
+  const pair =
+    resonances.find((entry) => entry.id === inspected) ??
+    current ??
+    resonances[0];
+  if (!pair) {
+    return null;
+  }
+  const entries = [pair.first, pair.second].map((path) =>
+    effectCatalog.find((entry) => entry.id === path),
+  );
+  const missing = (entry: Resonance) =>
+    Number(!effects.includes(entry.first)) +
+    Number(!effects.includes(entry.second));
+  const added = missing(pair);
+  const space = data.rarity - effects.length;
+  const compatible = entries.every(
+    (entry) =>
+      entry && entry.pool & data.pool_flags && entry.categories & data.category,
+  );
+  const fixed = mode === pair.id;
+  const canAdd = compatible && added <= space;
+  const animate =
+    settings.activation_style === 8 && settings.spell_visibility !== 2;
+  const pick = (id: string) => {
+    setInspected('');
+    act('choose_resonance', { id });
+  };
+  const sentence =
+    data.language === 'ru'
+      ? (fixed && settings.resonance_ru) || pair.ru
+      : (fixed && settings.resonance_en) || pair.en;
+  return (
+    <>
+      <Section
+        title={t('Awakening pairs', 'Сочетания при пробуждении')}
+        buttons={
+          <>
+            <Button selected={mode === 'auto'} onClick={() => pick('auto')}>
+              {t('Automatic', 'Автоподбор')}
+            </Button>
+            <Button selected={mode === 'none'} onClick={() => pick('none')}>
+              {t('Off', 'Отключить')}
+            </Button>
+          </>
+        }
+      >
+        <Box color="label">
+          {t('Current', 'Сейчас')} ·{' '}
+          <Box as="span" bold style={{ color: current?.color }}>
+            {mode === 'none'
+              ? t('Disabled', 'Отключено')
+              : (current?.title ?? t('No complete pair', 'Нет полной пары'))}
+          </Box>
+          {' · '}
+          {t(`Free slots ${space}`, `Свободных мест — ${space}`)}
+        </Box>
+        <Box mt={0.6}>
+          {t(
+            'Both powers must succeed in the same awakening. Automatic mode chooses the first matching pair in the list.',
+            'Оба свойства должны сработать за одно пробуждение. Автоподбор берёт первую подходящую пару из списка.',
+          )}
+        </Box>
+      </Section>
+      <Stack>
+        <Stack.Item width="244px">
+          <Section title={t('Pairs', 'Пары')} height="370px" scrollable>
+            {resonances.map((entry) => (
+              <Button
+                key={entry.id}
+                fluid
+                selected={pair.id === entry.id}
+                icon={
+                  active === entry.id
+                    ? 'star'
+                    : !missing(entry)
+                      ? 'check'
+                      : 'plus'
+                }
+                onClick={() => setInspected(entry.id)}
+              >
+                {entry.title}
+              </Button>
+            ))}
+          </Section>
+        </Stack.Item>
+        <Stack.Item grow style={{ minWidth: 0 }}>
+          <Section
+            title={<Box style={{ color: pair.color }}>{pair.title}</Box>}
+            buttons={
+              <Button
+                icon="play"
+                onClick={() => act('preview_resonance', { id: pair.id })}
+              >
+                {t('Preview on me', 'Показать на мне')}
+              </Button>
+            }
+          >
+            <Stack align="center">
+              <Stack.Item>
+                <img
+                  width={64}
+                  height={64}
+                  alt={pair.title}
+                  src={`data:image/png;base64,${pair.icon}`}
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              </Stack.Item>
+              <Stack.Item grow style={{ minWidth: 0 }}>
+                <Box bold mb={0.5}>
+                  {entries.map((entry) => entry?.name).join(' + ')}
+                </Box>
+                <Box italic style={{ overflowWrap: 'anywhere' }}>
+                  {sentence}
+                </Box>
+              </Stack.Item>
+            </Stack>
+            <Button
+              fluid
+              mt={0.8}
+              textAlign="center"
+              disabled={fixed || !canAdd}
+              icon={fixed ? 'check' : 'thumbtack'}
+              onClick={() => pick(pair.id)}
+            >
+              {fixed
+                ? t('Pinned', 'Пара закреплена')
+                : !compatible
+                  ? t('Check item and pools', 'Проверьте основу и пулы')
+                  : added > space
+                    ? t(
+                        `Free up ${added - space} more slot${added - space === 1 ? '' : 's'}`,
+                        `Нужно ещё мест — ${added - space}`,
+                      )
+                    : added
+                      ? t(
+                          `Add missing powers (${added}) and pin`,
+                          `Добавить свойства (${added}) и закрепить`,
+                        )
+                      : t('Pin this pair', 'Закрепить эту пару')}
+            </Button>
+            {!animate && (
+              <Box color="average" mt={0.6}>
+                {t(
+                  'For the extra animation select automatic activation and enable spell visuals in Detailed Settings.',
+                  'Для анимации пары выберите активацию «По эффекту или пулу» и включите видимость заклинаний в детальной настройке.',
+                )}
+              </Box>
+            )}
+          </Section>
+          <Section title={t('Wielder message', 'Сообщение носителю')}>
+            {fixed ? (
+              <LabeledList>
+                {(['ru', 'en'] as const).map((lang) => {
+                  const key = `resonance_${lang}` as const;
+                  return (
+                    <LabeledList.Item key={key} label={lang.toUpperCase()}>
+                      <TextField
+                        key={`${pair.id}-${settings[key]}`}
+                        width="100%"
+                        maxLength={140}
+                        value={settings[key]}
+                        placeholder={pair[lang]}
+                        onSave={(value) => act('set_setting', { key, value })}
+                        t={t}
+                      />
+                    </LabeledList.Item>
+                  );
+                })}
+              </LabeledList>
+            ) : (
+              <Box>{data.language === 'ru' ? pair.en : pair.ru}</Box>
+            )}
+            <Box color="label" mt={0.6}>
+              {fixed
+                ? t(
+                    'Leave a translation blank to use the default. Changing the pinned pair resets both lines.',
+                    'Пустая строка вернёт исходный текст. При смене пары обе реплики сбросятся.',
+                  )
+                : t(
+                    'Pin a pair to edit its Russian and English lines.',
+                    'Закрепите пару, чтобы изменить реплики на русском и английском.',
+                  )}
+            </Box>
+          </Section>
+        </Stack.Item>
+      </Stack>
+    </>
+  );
+}
+
 function VisualSection({ data, act, t }: SectionProps) {
   const { effects, settings } = data;
   const set = (key: keyof Settings, value: string | number) =>
     act('set_setting', { key, value });
+  const resolvedMask =
+    data.visual_mask === 11 ? data.autoMask : data.visual_mask;
+  const patterned = resolvedMask >= data.finishPreviews.paletteStart;
   const hasMorph = effects.includes(data.morphEffect);
   const hasPhrase = effects.includes(data.whisperEffect);
   const hasGrowth = data.growthEffects.some((id) => effects.includes(id));
@@ -598,6 +839,13 @@ function VisualSection({ data, act, t }: SectionProps) {
             >
               {t('Preview mask', 'Проверить маску')}
             </Button>
+            <FinishStrip
+              icons={data.finishPreviews.masks}
+              choices={masks}
+              current={data.visual_mask}
+              onChange={(value) => act('set_mask', { value })}
+              t={t}
+            />
             {data.visual_mask === 11 && (
               <Box mt={0.5} color="label">
                 {t(...masks[data.autoMask])}
@@ -617,7 +865,9 @@ function VisualSection({ data, act, t }: SectionProps) {
               selected={!data.mask_color}
               onClick={() => act('set_color', { value: '' })}
             >
-              {t('Use the first effect’s color', 'Цвет первого эффекта')}
+              {patterned
+                ? t('Original palette', 'Исходная палитра')
+                : t('Use the first effect’s color', 'Цвет первого эффекта')}
             </Button>
           </LabeledList.Item>
         </LabeledList>
@@ -639,6 +889,13 @@ function VisualSection({ data, act, t }: SectionProps) {
             >
               {t('Play preview', 'Проверить анимацию')}
             </Button>
+            <FinishStrip
+              icons={data.finishPreviews.animations}
+              choices={activationStyles}
+              current={settings.activation_style}
+              onChange={(value) => set('activation_style', value)}
+              t={t}
+            />
             {settings.activation_style === 8 && (
               <Box mt={0.5} color="label">
                 {t(...activationStyles[data.autoActivation])}
@@ -927,6 +1184,61 @@ function EffectNumbersSection({ data, act, t }: SectionProps) {
   );
 }
 
+function FinishStrip({
+  icons,
+  choices,
+  current,
+  onChange,
+  t,
+}: {
+  icons: Record<string, string>;
+  choices: Choices;
+  current: number;
+  onChange: (id: number) => void;
+  t: Translate;
+}) {
+  return (
+    <Box mt={0.6} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+      {Object.entries(choices).map(([key, label]) => {
+        const id = Number(key);
+        const image = icons[key];
+        const name = t(...label);
+        return (
+          <Button
+            key={id}
+            selected={current === id}
+            tooltip={name}
+            aria-label={name}
+            width="40px"
+            height="40px"
+            m={0}
+            p="4px"
+            style={{ display: 'grid', placeItems: 'center' }}
+            onClick={() => onChange(id)}
+          >
+            {image ? (
+              <img
+                src={`data:image/png;base64,${image}`}
+                width={32}
+                height={32}
+                alt={name}
+                style={{ imageRendering: 'pixelated' }}
+              />
+            ) : (
+              <Icon
+                name={
+                  id === 0 ? 'ban' : id === 1 ? 'dice' : 'wand-magic-sparkles'
+                }
+                size={1.5}
+              />
+            )}
+          </Button>
+        );
+      })}
+    </Box>
+  );
+}
+
 function VisualDropdown({
   choices,
   current,
@@ -957,6 +1269,7 @@ function VisualDropdown({
 function TextField({
   value,
   onSave,
+  placeholder,
   width,
   maxLength,
   multiline,
@@ -964,6 +1277,7 @@ function TextField({
 }: {
   value: string;
   onSave: (text: string) => void;
+  placeholder?: string;
   width?: string;
   maxLength?: number;
   multiline?: boolean;
@@ -984,6 +1298,7 @@ function TextField({
         ) : (
           <Input
             width={width}
+            placeholder={placeholder}
             value={draft}
             onChange={setDraft}
             onEnter={save}

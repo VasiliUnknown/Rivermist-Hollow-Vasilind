@@ -27,8 +27,16 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 		return ARTIFACT_MIN_HEIGHT
 	return clamp(round(value * 20 + 0.5) / 20, ARTIFACT_MIN_HEIGHT, ARTIFACT_MAX_HEIGHT)
 
-/proc/artifact_settings(list/options)
-	var/configured_seconds = artifact_number(options?["cooldown_seconds"], 0, 0, ARTIFACT_MAX_ACTIVATION_SECONDS)
+/proc/artifact_resonance_text(raw)
+	var/line = artifact_limited_text(raw, 140)
+	return trim(replacetext(replacetext(replacetext(line, ascii2text(13), " "), ascii2text(10), " "), ascii2text(9), " "))
+
+/proc/artifact_settings(list/options, rarity = ARTIFACT_RARITY_COMMON)
+	var/mode = options?["resonance"]
+	var/custom_pair = istext(mode) && (mode in artifact_resonances())
+	if(!custom_pair && mode != "none")
+		mode = "auto"
+	var/configured_seconds = artifact_number(options?["cooldown_seconds"], 0, 0, artifact_cooldown_ceiling(rarity))
 	var/list/saved_numbers = options?["effect_numbers"]
 	return list(
 		"core_type" = artifact_limited_text(options?["core_type"], 80, "Эфирное ядро") || "Эфирное ядро",
@@ -44,7 +52,20 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 		"height" = artifact_height(options?["height"]),
 		"effect_numbers" = islist(saved_numbers) ? saved_numbers.Copy() : list(),
 		"activation_style" = artifact_normalize_activation(options?["activation_style"]),
+		"resonance" = mode,
+		"resonance_ru" = custom_pair ? artifact_resonance_text(options?["resonance_ru"]) : "",
+		"resonance_en" = custom_pair ? artifact_resonance_text(options?["resonance_en"]) : "",
 		"spell_visibility" = artifact_number(options?["spell_visibility"], ARTIFACT_SPELL_UNTIL_IDENTIFIED, ARTIFACT_SPELL_UNTIL_IDENTIFIED, ARTIFACT_SPELL_ALWAYS_HIDDEN),
+		"affinity_pool" = artifact_number(options?["affinity_pool"], NONE, NONE, ARTIFACT_POOL_STANDARD),
+		// Missing on natural items and legacy presets. Never bake workshop bonuses into a recovered core.
+		"base_affinity" = artifact_number(options?["base_affinity"], null, NONE, ARTIFACT_POOL_STANDARD),
+		"base_stability" = artifact_number(options?["base_stability"], null, 0, 100),
+		"base_exhaust" = artifact_number(options?["base_exhaust"], null, 0, 100),
+		"crafted_by" = artifact_limited_text(options?["crafted_by"], 64),
+		"direction_chance" = artifact_number(options?["direction_chance"], 75, 0, 100),
+		"preferred_event" = artifact_number(options?["preferred_event"], NONE, NONE, 4095),
+		"preferred_school" = artifact_limited_text(options?["preferred_school"], 64),
+		"floor_bonus_percent" = artifact_number(options?["floor_bonus_percent"], 0, 0, 30),
 		// Zero keeps automatic scaling for an existing preset or a newly generated core.
 		"cooldown_seconds" = configured_seconds ? max(configured_seconds, ARTIFACT_MIN_ACTIVATION_SECONDS) : 0,
 	)
@@ -81,7 +102,7 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 	return paths
 
 /proc/artifact_make_design(item_type, rarity, pools, mask, tint, list/effects, list/debuffs, list/settings)
-	var/list/options = artifact_settings(settings)
+	var/list/options = artifact_settings(settings, rarity)
 	options["effect_numbers"] = artifact_prepare_numbers(effects, debuffs, options["effect_numbers"])
 	return list(
 		"item_type" = item_type,
@@ -107,10 +128,55 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 	if(!rarity || !artifact_valid_selection(item_type, rarity, pools, effects, debuffs))
 		return
 	var/list/settings = islist(raw["settings"]) ? raw["settings"] : null
-	return artifact_make_design(item_type, rarity, pools, mask, artifact_color(raw["mask_color"]), effects, debuffs, settings)
+	var/list/design = artifact_make_design(item_type, rarity, pools, mask, artifact_color(raw["mask_color"]), effects, debuffs, settings)
+	if(isnull(raw["parameter_version"]) || raw["parameter_version"] == 1)
+		artifact_preserve_legacy_numbers(design, settings?["effect_numbers"])
+	return design
+
+/// A file can contain both reviewed and untouched presets. Never reinterpret healing as seconds
+/// or penetration as damage. Keep the original fields until an admin chooses the new tuning.
+/proc/artifact_preserve_legacy_numbers(list/design, list/saved)
+	if(!islist(saved))
+		return
+	var/static/list/old_fields = list(
+		/datum/artifact_effect/edge/ethereal = "penetration",
+		/datum/artifact_effect/sweet/comfort = "burn healing",
+		/datum/artifact_effect/mechanism/overclock = "chance stamina duration guard",
+		/datum/artifact_effect/dark/lose_target = "duration radius",
+		/datum/artifact_effect/mirror/crack = "duration percent",
+		/datum/artifact_effect/luck/miss = "chance",
+	)
+	var/list/catalog = artifact_parameter_catalog()
+	var/list/numbers = design["settings"]["effect_numbers"]
+	var/list/review = list()
+	for(var/datum/artifact_effect/entry as anything in design["effects"])
+		var/id = "[entry]"
+		var/list/original = saved[id]
+		if(!old_fields[entry] || !islist(original) || !length(original))
+			continue
+		var/list/previous = splittext(old_fields[entry], " ")
+		var/list/values = numbers[id] || list()
+		if(length(values - previous))
+			continue
+		var/list/missing = artifact_parameter_fields(entry) - previous
+		if(entry == /datum/artifact_effect/dark/lose_target && isnull(values["radius"]))
+			missing |= "radius"
+		if(!length(missing))
+			continue
+		for(var/field in previous)
+			var/amount = artifact_parameter_value(catalog[field], original[field])
+			if(!isnull(amount))
+				values[field] = amount
+		if(length(values))
+			numbers[id] = values
+			review[entry] = missing
+	if(length(review))
+		design["review_fields"] = review
 
 /proc/artifact_serialize_design(list/design)
 	var/list/data = design.Copy()
+	data["parameter_version"] = design["review_fields"] ? 1 : 2
+	data -= "review_fields"
 	data["item_type"] = "[design["item_type"]]"
 	for(var/key in list("effects", "debuffs"))
 		var/list/paths = list()
@@ -133,7 +199,7 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 	return artifact_make_design(item.type, rarity, pool_flags, visual_mask, color_override, positive, negative, options)
 
 /proc/artifact_apply_design(obj/item/item, list/design)
-	if(QDELETED(item) || !islist(design) || !artifact_valid_selection(item.type, design["rarity"], design["pool_flags"], design["effects"], design["debuffs"]))
+	if(QDELETED(item) || !islist(design) || design["review_fields"] || !artifact_valid_selection(item.type, design["rarity"], design["pool_flags"], design["effects"], design["debuffs"]))
 		return
 	var/datum/component/artifact/existing = item.GetComponent(/datum/component/artifact)
 	qdel(existing)
@@ -143,7 +209,7 @@ GLOBAL_VAR_INIT(artifact_presets_readable, TRUE)
 
 /proc/artifact_spawn_design(turf/location, list/design)
 	var/item_type = design["item_type"]
-	if(!location || !artifact_valid_selection(item_type, design["rarity"], design["pool_flags"], design["effects"], design["debuffs"]))
+	if(!location || design["review_fields"] || !artifact_valid_selection(item_type, design["rarity"], design["pool_flags"], design["effects"], design["debuffs"]))
 		return
 	var/obj/item/item = new item_type(location)
 	if(QDELETED(item) || item.type != item_type)

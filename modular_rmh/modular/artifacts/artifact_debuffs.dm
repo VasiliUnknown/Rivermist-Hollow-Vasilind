@@ -536,3 +536,32 @@
 
 /datum/artifact_debuff/color_bleed/on_trigger(event, mob/living/user)
 	return add_condition(user, "aura_trace", 15 SECONDS, holder.mask_color)
+
+/datum/artifact_debuff/dark_dread
+	numeric_fields = "delay"
+	abstract = FALSE
+	name = "Страх темноты"
+	summary = "Вызывает дрожь и тревогу во мраке"
+	desc = "В темноте при движении на носителя накатывает дрожь и гнетущая тревога."
+	name_en = "Dread of the Dark"
+	summary_en = "Causes tremors and dread in darkness"
+	desc_en = "Moving through darkness triggers tremors and oppressive dread in the wearer."
+	events = ARTIFACT_MOVE
+	var/next_dread = 0
+
+/datum/artifact_debuff/dark_dread/on_trigger(event, mob/living/user)
+	if(world.time < next_dread)
+		return FALSE
+	var/turf/tile = get_turf(user)
+	if(!tile || tile.get_lumcount() > LIGHTING_TILE_IS_DARK)
+		return FALSE
+	next_dread = world.time + duration("delay")
+	user.adjust_jitter(2 SECONDS)
+	add_condition(user, "mood", 10 SECONDS, /datum/stress_event/artifact_mood/dark_dread)
+	to_chat(user, span_warning(artifact_localize(user, "Темнота вокруг давит на плечи, заставляя вздрогнуть.", "The darkness presses in around you, sending a shiver down your spine.")))
+	return TRUE
+
+/datum/stress_event/artifact_mood/dark_dread
+	desc = "Мрак вокруг кажется враждебным и удушливым."
+	desc_en = "The darkness around me feels hostile and suffocating."
+	stress_change = 3
