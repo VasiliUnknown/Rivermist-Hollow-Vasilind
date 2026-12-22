@@ -98,6 +98,9 @@
 
 /// The chosen length, never scaled by the owner's form.
 /obj/item/organ/genitals/penis/proc/get_chosen_length_cm()
+	if(has_massive_pintle_quirk())
+		var/datum/quirk/neutral/massive_pintle/quirk = owner.get_quirk(/datum/quirk/neutral/massive_pintle)
+		return normalize_massive_pintle_length(quirk?.get_extra_value("length_cm"))
 	if(length_cm > 0)
 		return length_cm
 	return get_penis_length_for_size(organ_size)
@@ -115,11 +118,16 @@
 
 /// Sprite size bucket as shown now; a shrunken form can drop it to a smaller bucket.
 /obj/item/organ/genitals/penis/proc/get_shown_organ_size()
+	if(has_massive_pintle_quirk())
+		return get_penis_visual_size(get_length_cm())
 	if(get_owner_size_scale() >= 1)
 		return organ_size
 	return min(organ_size, get_penis_visual_size(get_length_cm()))
 
 /obj/item/organ/genitals/penis/get_insert_girth()
+	// The extra length uses the widest ordinary fit for this shape, including form scaling.
+	if(has_massive_pintle_quirk())
+		return PENIS_LENGTH_MAX * get_owner_size_scale() * get_penis_girth_ratio(penis_type)
 	return get_length_cm() * get_penis_girth_ratio(penis_type)
 
 /// Girth of the swollen knot while tying.

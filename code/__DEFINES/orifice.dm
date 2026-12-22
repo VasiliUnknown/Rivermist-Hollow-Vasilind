@@ -115,6 +115,10 @@
 
 #define PENIS_LENGTH_MIN 5
 #define PENIS_LENGTH_MAX 40
+/// Special sizes keep the existing three sprite buckets.
+#define PENIS_TINY_BELOW_CM 10
+#define PENIS_LENGTH_MASSIVE_MIN 55
+#define PENIS_LENGTH_MASSIVE_MAX 75
 #define PENIS_LENGTH_DEFAULT 15
 #define PENIS_LENGTH_SMALL_FRAME 11
 #define PENIS_LENGTH_LARGE_FRAME 21

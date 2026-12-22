@@ -273,7 +273,8 @@
 	proposal_controller = null
 	scene = controller.scene
 
-	if(!scene.add_action(src))
+	// Roll only on acceptance, before registration would require running on_finish.
+	if(massive_pintle_entry_failed() || !scene.add_action(src))
 		scene = null
 		remote_context = null
 		action_user = null
@@ -584,6 +585,7 @@
 	effect_context.force = action_force
 	effect_context.speed = action_speed
 	effect_context.resistance = resistance
+	effect_context.apply_pintle_sizes()
 	var/list/effects = collect_sex_action_effects(effect_context)
 	for(var/datum/sex_action_effect/effect as anything in effects)
 		effect.modify_action(effect_context)

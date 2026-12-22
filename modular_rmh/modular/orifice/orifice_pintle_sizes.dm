@@ -1,0 +1,161 @@
+// Size effects adapted from Ratwood #2962 and #3285. Saved lengths stay in the normal range.
+#define TRAIT_MASSIVE_PINTLE "massive_pintle"
+#define MASSIVE_PINTLE_PAIN_MULTIPLIER 1.2
+#define MASSIVE_PINTLE_BLOOD_DRAIN 2
+#define MASSIVE_PINTLE_ENTRY_FAIL_CHANCE 20
+#define MASSIVE_PINTLE_FRACTURE_CHANCE 20
+
+/proc/get_pintle_size_label(length_cm)
+	if(length_cm < PENIS_TINY_BELOW_CM)
+		return "TINY"
+	if(length_cm >= PENIS_LENGTH_MASSIVE_MIN)
+		return "Massive"
+	return find_key_by_value(PENIS_SIZES_BY_NAME, get_penis_visual_size(length_cm))
+
+/// Old saves with the fixed-length quirk have no length field.
+/proc/normalize_massive_pintle_length(value)
+	if(!isnum(value))
+		return PENIS_LENGTH_MASSIVE_MIN
+	return clamp(round(value, 1), PENIS_LENGTH_MASSIVE_MIN, PENIS_LENGTH_MASSIVE_MAX)
+
+/datum/preferences/proc/get_massive_pintle_length()
+	if(!has_selected_quirk(/datum/quirk/neutral/massive_pintle))
+		return null
+	return normalize_massive_pintle_length(get_quirk_extra_customization(/datum/quirk/neutral/massive_pintle, "length_cm"))
+
+/obj/item/organ/genitals/penis/proc/has_massive_pintle_quirk()
+	return owner && !is_false_organ() && HAS_TRAIT(owner, TRAIT_MASSIVE_PINTLE)
+
+/obj/item/organ/genitals/penis/proc/is_tiny_pintle()
+	return !is_false_organ() && get_length_cm() < PENIS_TINY_BELOW_CM
+
+/obj/item/organ/genitals/penis/proc/is_massive_pintle()
+	return has_massive_pintle_quirk() && get_length_cm() > 50
+
+/datum/mob_descriptor/penis/get_color_for_arousal(mob/living/described)
+	var/obj/item/organ/genitals/penis/pintle = described.getorganslot(ORGAN_SLOT_PENIS)
+	if(pintle?.is_massive_pintle())
+		return "#d61a43"
+	return ..()
+
+/datum/quirk/neutral/massive_pintle
+	name = "Massive Pintle"
+	desc = "My pintle measures between 55 and 75 cm. Arousal drains my blood. Entry has a 20% chance to fail and causes more pain, especially at high force."
+	point_value = 0
+	random_exempt = TRUE
+	traits_to_add = list(TRAIT_MASSIVE_PINTLE)
+	extra_customization_fields = list(
+		list(
+			"key" = "length_cm",
+			"label" = "Length (cm)",
+			"type" = QUIRK_NUMBER,
+			"min" = PENIS_LENGTH_MASSIVE_MIN,
+			"max" = PENIS_LENGTH_MASSIVE_MAX,
+			"default" = PENIS_LENGTH_MASSIVE_MIN,
+		),
+	)
+
+/datum/quirk/neutral/massive_pintle/is_available(datum/preferences/prefs)
+	return ..() && (!prefs || prefs.has_enabled_customizer_entry(/datum/customizer_entry/organ/genitals/penis))
+
+/datum/quirk/neutral/massive_pintle/on_spawn()
+	. = ..()
+	if(ishuman(owner))
+		var/mob/living/carbon/human/wearer = owner
+		wearer.update_body_parts(TRUE)
+
+/datum/quirk/neutral/massive_pintle/on_remove()
+	. = ..()
+	if(!QDELETED(owner) && ishuman(owner))
+		var/mob/living/carbon/human/wearer = owner
+		wearer.update_body_parts(TRUE)
+
+/datum/quirk/neutral/massive_pintle/on_life(mob/living/user)
+	if(user.stat == DEAD || HAS_TRAIT(user, TRAIT_HUSK) || HAS_TRAIT(user, TRAIT_BLOODLOSS_IMMUNE) || user.is_bloodless())
+		return
+	var/obj/item/organ/genitals/penis/pintle = get_real_organ(user, ORGAN_SLOT_PENIS)
+	if(!pintle?.is_massive_pintle())
+		return
+	if(pintle.erect_state != ERECT_STATE_HARD)
+		var/list/arousal_data = list()
+		SEND_SIGNAL(user, COMSIG_SEX_GET_AROUSAL, arousal_data)
+		if(arousal_data["arousal"] <= 20)
+			return
+	// Ratwood's base pool is 560. Keep the same constitution-dependent fraction here.
+	var/blood_floor = max(BLOOD_VOLUME_SURVIVE, (117 + 18 * user.get_stat_level(STATKEY_CON)) * BLOOD_VOLUME_NORMAL / 560)
+	if(user.blood_volume > blood_floor)
+		user.adjust_bloodvolume(-min(MASSIVE_PINTLE_BLOOD_DRAIN, user.blood_volume - blood_floor))
+
+/datum/erp_preference/boolean/allow_pelvic_injury
+	name = "Pelvic injury"
+	description = "Allow a 20% chance of pelvic fracture per high-force thrust with Strong intent and Massive Pintle. Both participants must opt in."
+	default_value = FALSE
+	category = "Body"
+
+/// Use the actual roles even when the receiver started the action. Self-actions count once.
+/datum/sex_action_effect_context/proc/apply_pintle_sizes()
+	if(arousal_amt > 0)
+		if(action.uses_penis_of(receiver))
+			var/obj/item/organ/genitals/penis/own_pintle = receiver.getorganslot(ORGAN_SLOT_PENIS)
+			if(own_pintle?.is_tiny_pintle())
+				arousal_amt *= 2
+		if(receiver != partner && action.uses_penis_of(partner))
+			var/obj/item/organ/genitals/penis/other_pintle = partner.getorganslot(ORGAN_SLOT_PENIS)
+			if(other_pintle?.is_tiny_pintle())
+				arousal_amt *= 0.5
+	if(pain_amt > 0 && receiver == action.get_massive_pintle_receiver())
+		pain_amt *= MASSIVE_PINTLE_PAIN_MULTIPLIER
+		if(force >= SEX_FORCE_HIGH)
+			pain_amt *= MASSIVE_PINTLE_PAIN_MULTIPLIER
+
+/datum/sex_action/proc/get_massive_pintle_receiver()
+	if(action_user == action_target || (!is_orifice_penetration() && hole_id != BODY_ZONE_PRECISE_MOUTH))
+		return null
+	var/mob/living/insertor = get_inserted_penis_owner(action_user, action_target)
+	var/obj/item/organ/genitals/penis/pintle = insertor?.getorganslot(ORGAN_SLOT_PENIS)
+	if(!pintle?.is_massive_pintle())
+		return null
+	return insertor == action_user ? action_target : action_user
+
+/// Roll once at the start, never in the repeated availability checks.
+/datum/sex_action/proc/massive_pintle_entry_failed()
+	var/mob/living/receiver = get_massive_pintle_receiver()
+	if(!receiver)
+		return FALSE
+	var/mob/living/insertor = receiver == action_user ? action_target : action_user
+	var/datum/component/knotting/knot = insertor.GetComponent(/datum/component/knotting)
+	if(knot?.knotted_recipient == receiver)
+		return FALSE
+	for(var/datum/sex_action/other as anything in scene.active_actions)
+		if(other != src && other.hole_id == hole_id && other.get_inserted_penis_owner(other.action_user, other.action_target) == insertor && other.get_massive_pintle_receiver() == receiver)
+			return FALSE
+	if(!prob(MASSIVE_PINTLE_ENTRY_FAIL_CHANCE))
+		return FALSE
+	to_chat(insertor, span_warning("I can't fit. I'll have to try again."))
+	to_chat(receiver, span_warning("It's too large to fit this time."))
+	return TRUE
+
+/// Called once per completed cycle, even when the action stimulates both participants.
+/datum/sex_action/proc/on_massive_pintle_cycle(datum/orifice/hole)
+	var/mob/living/receiver = get_massive_pintle_receiver()
+	if(!receiver)
+		return
+	var/high_force = force >= SEX_FORCE_HIGH
+	if(prob(high_force ? 20 : 10))
+		if(hole_id == BODY_ZONE_PRECISE_MOUTH)
+			to_chat(receiver, span_warning(high_force ? "My jaw aches badly!" : "My jaw is starting to ache."))
+		else
+			to_chat(receiver, span_warning(high_force ? "The pressure is unbearable!" : "The pressure hurts."))
+	if(!high_force || !hole?.find_penetration(src) || !istype(action_user.rmb_intent, /datum/rmb_intent/strong))
+		return
+	if(!ishuman(receiver) || !action_user.has_erp_pref(/datum/erp_preference/boolean/allow_pelvic_injury) || !action_target.has_erp_pref(/datum/erp_preference/boolean/allow_pelvic_injury))
+		return
+	if(!receiver.has_wound(/datum/wound/fracture/groin) && prob(MASSIVE_PINTLE_FRACTURE_CHANCE))
+		var/obj/item/bodypart/pelvis = receiver.get_bodypart(check_zone(BODY_ZONE_PRECISE_GROIN))
+		pelvis?.add_wound(/datum/wound/fracture/groin, crit_message = TRUE)
+
+#undef TRAIT_MASSIVE_PINTLE
+#undef MASSIVE_PINTLE_PAIN_MULTIPLIER
+#undef MASSIVE_PINTLE_BLOOD_DRAIN
+#undef MASSIVE_PINTLE_ENTRY_FAIL_CHANCE
+#undef MASSIVE_PINTLE_FRACTURE_CHANCE

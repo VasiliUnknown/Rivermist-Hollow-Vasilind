@@ -151,6 +151,7 @@ GLOBAL_LIST_INIT(orifice_size_queen_fit_curve, list(0.65, 0.3, 0.85, 0.6, 1.1, 1
 
 /datum/sex_action/proc/on_orifice_cycle()
 	var/datum/orifice/hole = orifice_ref?.resolve()
+	on_massive_pintle_cycle(hole)
 	if(!hole)
 		return
 	hole.on_penetration_cycle(src)
