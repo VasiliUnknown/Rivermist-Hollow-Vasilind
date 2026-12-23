@@ -1661,7 +1661,9 @@ GLOBAL_LIST_EMPTY(roundstart_species)
 		if(!target.lying_attack_check(user))
 			return 0
 
-		var/armor_block = target.run_armor_check(selzone, "blunt", blade_dulling = user.used_intent.blade_class)
+		// Talons turn the punch into a slash.
+		var/armor_type = istype(user.used_intent, INTENT_HARM) ? user.used_intent.item_damage_type : "blunt"
+		var/armor_block = target.run_armor_check(selzone, armor_type, blade_dulling = user.used_intent.blade_class)
 
 		target.set_damage_attack_context(user)
 		user.dna.species.spec_unarmedattacked(user, target)
@@ -1870,7 +1872,7 @@ GLOBAL_LIST_EMPTY(roundstart_species)
 			return
 		else															//If only one leg is grabbed
 			to_chat(user, span_notice("I can't move my leg!"))
-			user.resist_grab()
+			user.auto_resist_grab()
 		return
 
 	if(user.stamina >= user.maximum_stamina)
@@ -2353,6 +2355,7 @@ GLOBAL_LIST_EMPTY(roundstart_species)
 			// Just natural regulation in comfort zone
 			H.adjust_bodytemperature(natural_adjustment)
 			H.bodytemperature_trend = natural_adjustment //RMH EDITED
+		H.bodytemperature_trend += H.handle_body_warmth_sources() //RMH EDITED
 
 	// Apply temperature damage and effects
 	handle_temperature_effects(H)
