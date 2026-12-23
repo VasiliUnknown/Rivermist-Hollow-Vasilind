@@ -203,8 +203,9 @@
 /datum/clerk_personality/mirella/is_loved_gift(obj/item/I)
 	if(..())
 		return TRUE
+	var/name_text = LOWER_TEXT(I.name)
 	for(var/word in list("rose", "flower", "роза", "цвет"))
-		if(findtext(I.name, word))
+		if(findtext(name_text, word))
 			return TRUE
 
 /// Dwarf from Neverwinter, grumpy and practical.

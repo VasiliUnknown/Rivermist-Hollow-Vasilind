@@ -278,7 +278,8 @@
 		if(!target)
 			return FALSE
 
-	if((movement_type & FLYING) && HAS_TRAIT(src, TRAIT_HOLLOWBONES))
+	// Walking on air only bridges a drop of one level. Real flight has no such limit.
+	if((movement_type & FLYING) && HAS_TRAIT(src, TRAIT_HOLLOWBONES) && !HAS_TRAIT(src, TRAIT_ON_THE_WING))
 		var/turf/below = GET_TURF_BELOW(source)
 		if(isopenspace(below))
 			return TRUE
@@ -879,6 +880,10 @@
 //oldloc = old location on atom, inserted when forceMove is called and ONLY when forceMove is called!
 /atom/movable/Crossed(atom/movable/AM, oldloc)
 	SEND_SIGNAL(src, COMSIG_MOVABLE_CROSSED, AM)
+
+/// A thrown, leaping or dodging mob came down on our tile. Crossed() already ran while it was still in flight.
+/atom/movable/proc/mob_touched_down(mob/living/landed)
+	return
 
 /**
  * `Uncross()` is a default BYOND proc that is called when something is *going*

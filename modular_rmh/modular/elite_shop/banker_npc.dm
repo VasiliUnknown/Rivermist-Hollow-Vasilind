@@ -21,7 +21,6 @@
 
 /mob/living/simple_animal/town_banker/Initialize(mapload)
 	. = ..()
-	anchored = TRUE
 	if(!personality_type)
 		personality_type = pick(subtypesof(/datum/banker_personality))
 	personality = new personality_type()

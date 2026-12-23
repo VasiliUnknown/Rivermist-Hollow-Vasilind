@@ -251,7 +251,6 @@
 	sleep_after_trade = FALSE
 	await_orders_until = 0
 	duty_state = new_duty
-	anchored = FALSE
 	move_resist = MOVE_RESIST_DEFAULT
 	next_ambient_time = world.time + rand(15 SECONDS, 25 SECONDS)
 	return TRUE
@@ -364,7 +363,6 @@
 	if(get_turf(src) == counter_turf)
 		arrive_at_counter(commander)
 		return TRUE
-	anchored = FALSE
 	move_resist = MOVE_RESIST_DEFAULT
 	set_reaction(commander, "called_back", speak_in_world = TRUE)
 	start_path_to(counter_turf)
@@ -386,7 +384,6 @@
 		return TRUE
 	auto_detect_counter_post(FALSE)
 	setDir(counter_dir)
-	anchored = FALSE
 	move_resist = INFINITY
 	duty_state = SILVERFACE_DUTY_COUNTER
 	next_counter_stroll_time = world.time + 10 SECONDS
