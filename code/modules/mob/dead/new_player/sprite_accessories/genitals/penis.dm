@@ -67,7 +67,14 @@
 	var/size = penis.get_shown_organ_size()
 	var/erect = penis.erect_state == ERECT_STATE_HARD
 	var/shape = (size == TINY_PENIS_SIZE || size >= MASSIVE_PENIS_SIZE) ? get_special_shape(penis) : icon_state
-	return "[shape]_[size][erect ? "_erect" : ""]"
+	var/state = "[shape]_[size][erect ? "_erect" : ""]"
+	// A lower pelvis leaves only seven rows below the attachment point.
+	if(size >= MAX_PENIS_SIZE && ishuman(owner))
+		var/list/offsets = owner.get_genital_offsets()
+		var/list/offset = LAZYACCESS(offsets, OFFSET_PENIS)
+		if(offset && offset[2] <= -4 && icon_exists(PINTLE_ICON, "[state]_short_ADJ_1"))
+			return "[state]_short"
+	return state
 
 /datum/sprite_accessory/genitals/penis/proc/get_taur_icon_state(obj/item/organ/organ, mob/living/carbon/owner)
 	if(!is_taur_owner(owner) || !istype(organ, /obj/item/organ/genitals/penis))

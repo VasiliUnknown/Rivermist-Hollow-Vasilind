@@ -1,3 +1,4 @@
+#define TINY_PINTLE_STAMINA_COST 2
 #define SEX_STAMINA_MODIFIER 0.2 //Just a stopgap so that you don't tire out immediately
 
 /datum/sex_scene_resource_claim
@@ -330,8 +331,7 @@
 
 	while(is_runtime_active())
 		// Positive tires: stamina counts fatigue accumulated, so a cost adds to it.
-		var/stamina_cost = src.stamina_cost * get_stamina_cost_multiplier() * SEX_STAMINA_MODIFIER
-		if(!action_user.adjust_stamina(stamina_cost))
+		if(!action_user.adjust_stamina(get_cycle_stamina_cost()))
 			break
 
 		if(should_auto_clench())
@@ -503,6 +503,12 @@
 		if(SEX_SPEED_UNRELENTING)
 			return 3.75
 	return 1.5
+
+/// Only the active participant pays stamina for a cycle.
+/datum/sex_action/proc/get_cycle_stamina_cost()
+	if(uses_tiny_pintle_of(action_user))
+		return TINY_PINTLE_STAMINA_COST
+	return stamina_cost * get_stamina_cost_multiplier() * SEX_STAMINA_MODIFIER
 
 /datum/sex_action/proc/get_stamina_cost_multiplier()
 	switch(force)
@@ -1244,4 +1250,5 @@
 		return FALSE
 	return TRUE
 
+#undef TINY_PINTLE_STAMINA_COST
 #undef SEX_STAMINA_MODIFIER

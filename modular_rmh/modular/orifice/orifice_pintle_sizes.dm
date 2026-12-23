@@ -3,6 +3,8 @@
 #define MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT 2
 #define MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT 3
 #define MASSIVE_PINTLE_BLOOD_DRAIN 2
+#define MASSIVE_PINTLE_AROUSAL_THRESHOLD 20
+#define TINY_PINTLE_PARTNER_PLEASURE 0.5
 #define MASSIVE_PINTLE_ENTRY_FAIL_CHANCE 20
 
 /proc/get_pintle_size_label(length_cm)
@@ -46,6 +48,36 @@
 /obj/item/organ/genitals/penis/proc/is_massive_pintle()
 	return has_massive_pintle_quirk() && get_length_cm() > 50
 
+/obj/item/organ/genitals/penis/proc/is_pintle_aroused(current_arousal = null)
+	if(erect_state == ERECT_STATE_HARD)
+		return TRUE
+	if(isnull(current_arousal))
+		var/list/arousal_data = list()
+		SEND_SIGNAL(owner, COMSIG_SEX_GET_AROUSAL, arousal_data)
+		current_arousal = arousal_data["arousal"]
+	return current_arousal > MASSIVE_PINTLE_AROUSAL_THRESHOLD
+
+/obj/item/organ/genitals/penis/proc/update_massive_pintle_weight(current_arousal = null)
+	if(!owner)
+		return
+	if(has_massive_pintle_quirk() && get_length_cm() >= PENIS_LENGTH_MASSIVE_MIN && is_pintle_aroused(current_arousal))
+		if(!owner.has_status_effect(/datum/status_effect/massive_pintle_weight))
+			owner.apply_status_effect(/datum/status_effect/massive_pintle_weight)
+	else
+		owner.remove_status_effect(/datum/status_effect/massive_pintle_weight)
+
+/datum/status_effect/massive_pintle_weight
+	id = "massive_pintle_weight"
+	tick_interval = STATUS_EFFECT_NO_TICK
+	effectedstats = list(STATKEY_SPD = -2)
+	alert_type = /atom/movable/screen/alert/status_effect/massive_pintle_weight
+
+/atom/movable/screen/alert/status_effect/massive_pintle_weight
+	name = "Massive Pintle"
+	desc = "Arousal makes it harder to move."
+	icon = 'modular_rmh/icons/mob/screen_alert.dmi'
+	icon_state = "virility"
+
 /datum/mob_descriptor/penis/get_color_for_arousal(mob/living/described)
 	var/obj/item/organ/genitals/penis/pintle = described.getorganslot(ORGAN_SLOT_PENIS)
 	if(pintle?.is_massive_pintle())
@@ -54,7 +86,7 @@
 
 /datum/quirk/neutral/massive_pintle
 	name = "Massive Pintle"
-	desc = "My pintle measures between 55 and 75 cm. Arousal drains my blood. Entry has a 20% chance to fail. A successful entry stretches the opening immediately and causes intense pain without injury. With Large Build, I cause double pain and cannot fit a tiny or Small Build partner."
+	desc = "My pintle measures between 55 and 75 cm. Arousal drains my blood and reduces my Speed by 2. Entry has a 20% chance to fail. A successful entry stretches the opening immediately and causes intense pain without injury. With Large Build, I cause double pain and cannot fit a tiny or Small Build partner."
 	point_value = 0
 	random_exempt = TRUE
 	traits_to_add = list(TRAIT_MASSIVE_PINTLE)
@@ -87,19 +119,15 @@
 	var/obj/item/organ/genitals/penis/pintle = get_real_organ(wearer, ORGAN_SLOT_PENIS)
 	if(pintle)
 		pintle.sync_massive_pintle_size()
+		pintle.update_massive_pintle_weight()
 		wearer.update_body_parts(TRUE)
 
 /datum/quirk/neutral/massive_pintle/on_life(mob/living/user)
 	if(user.stat == DEAD || HAS_TRAIT(user, TRAIT_HUSK) || HAS_TRAIT(user, TRAIT_BLOODLOSS_IMMUNE) || user.is_bloodless())
 		return
 	var/obj/item/organ/genitals/penis/pintle = get_real_organ(user, ORGAN_SLOT_PENIS)
-	if(!pintle?.is_massive_pintle())
+	if(!pintle?.is_massive_pintle() || !pintle.is_pintle_aroused())
 		return
-	if(pintle.erect_state != ERECT_STATE_HARD)
-		var/list/arousal_data = list()
-		SEND_SIGNAL(user, COMSIG_SEX_GET_AROUSAL, arousal_data)
-		if(arousal_data["arousal"] <= 20)
-			return
 	// Ratwood's base pool is 560. Keep the same constitution-dependent fraction here.
 	var/blood_floor = max(BLOOD_VOLUME_SURVIVE, (117 + 18 * user.get_stat_level(STATKEY_CON)) * BLOOD_VOLUME_NORMAL / 560)
 	if(user.blood_volume > blood_floor)
@@ -139,17 +167,20 @@
 	if(!receiver.has_quirk(/datum/quirk/neutral/large_sized))
 		arousal.try_do_pain_effect(intensity, FALSE)
 
-/// Use the actual roles even when the receiver started the action. Self-actions count once.
+/datum/sex_action/proc/uses_tiny_pintle_of(mob/living/holder)
+	if(!uses_penis_of(holder))
+		return FALSE
+	var/obj/item/organ/genitals/penis/pintle = holder.getorganslot(ORGAN_SLOT_PENIS)
+	return pintle?.is_tiny_pintle()
+
+/// Only the partner receives less pleasure, regardless of who started the action.
 /datum/sex_action_effect_context/proc/apply_pintle_sizes()
+	if(receiver == partner || !action.uses_tiny_pintle_of(partner))
+		return
 	if(arousal_amt > 0)
-		if(action.uses_penis_of(receiver))
-			var/obj/item/organ/genitals/penis/own_pintle = receiver.getorganslot(ORGAN_SLOT_PENIS)
-			if(own_pintle?.is_tiny_pintle())
-				arousal_amt *= 2
-		if(receiver != partner && action.uses_penis_of(partner))
-			var/obj/item/organ/genitals/penis/other_pintle = partner.getorganslot(ORGAN_SLOT_PENIS)
-			if(other_pintle?.is_tiny_pintle())
-				arousal_amt *= 0.5
+		arousal_amt *= TINY_PINTLE_PARTNER_PLEASURE
+	if(orgasm_prog_amt > 0)
+		orgasm_prog_amt *= TINY_PINTLE_PARTNER_PLEASURE
 
 /datum/sex_action/proc/get_massive_pintle_receiver(mob/living/user = action_user, mob/living/target = action_target)
 	if(!user || !target || user == target || (!is_orifice_penetration() && hole_id != BODY_ZONE_PRECISE_MOUTH))
@@ -199,4 +230,6 @@
 #undef MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT
 #undef MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT
 #undef MASSIVE_PINTLE_BLOOD_DRAIN
+#undef MASSIVE_PINTLE_AROUSAL_THRESHOLD
+#undef TINY_PINTLE_PARTNER_PLEASURE
 #undef MASSIVE_PINTLE_ENTRY_FAIL_CHANCE

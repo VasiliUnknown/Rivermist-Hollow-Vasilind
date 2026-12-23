@@ -29,6 +29,8 @@
 	. = ..()
 	if(!.)
 		return FALSE
+	if(has_massive_pintle_quirk())
+		update_massive_pintle_weight()
 	RegisterSignal(M, COMSIG_SEX_AROUSAL_CHANGED, PROC_REF(on_arousal_changed), TRUE)
 	RegisterSignal(M, COMSIG_SET_ERECT_STATE, PROC_REF(set_hard), TRUE)
 	if(penis_type in list(PENIS_TYPE_KNOTTED, PENIS_TYPE_TAPERED_DOUBLE_KNOTTED, PENIS_TYPE_BARBED_KNOTTED))
@@ -38,6 +40,8 @@
 /obj/item/organ/genitals/penis/Remove(mob/living/M, special, drop_if_replaced)
 	. = ..()
 	if(!owner)
+		if(has_massive_pintle_quirk(M))
+			M.remove_status_effect(/datum/status_effect/massive_pintle_weight)
 		sync_massive_pintle_size()
 	UnregisterSignal(M, COMSIG_SEX_AROUSAL_CHANGED)
 	UnregisterSignal(M, COMSIG_SET_ERECT_STATE)
@@ -70,13 +74,13 @@
 			new_state = ERECT_STATE_PARTIAL
 		if(36 to 100)
 			new_state = ERECT_STATE_HARD
-	update_erect_state(new_state)
+	update_erect_state(new_state, current_arousal)
 
 /obj/item/organ/genitals/penis/proc/set_hard(datum/source, incoming)
 	always_hard = incoming
 	on_arousal_changed()
 
-/obj/item/organ/genitals/penis/proc/update_erect_state(new_state = ERECT_STATE_NONE)
+/obj/item/organ/genitals/penis/proc/update_erect_state(new_state = ERECT_STATE_NONE, current_arousal = null)
 	if(!owner)
 		return
 	var/oldstate = erect_state
@@ -90,6 +94,9 @@
 		erect_state = ERECT_STATE_HARD
 	else
 		erect_state = new_state
+	// The weight threshold can be crossed without changing the visual state.
+	if(has_massive_pintle_quirk())
+		update_massive_pintle_weight(current_arousal)
 	if(oldstate != erect_state && owner)
 		if(iscarbon(owner))
 			var/mob/living/carbon/carbon_owner = owner
