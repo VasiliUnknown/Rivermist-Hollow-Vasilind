@@ -116,6 +116,7 @@
 #define PENIS_LENGTH_MIN 5
 #define PENIS_LENGTH_MAX 40
 /// Special organ sizes are separate from the ordinary character creation range.
+#define TINY_PENIS_SIZE 0
 #define MASSIVE_PENIS_SIZE 4
 #define GIANT_PENIS_SIZE 5
 #define PENIS_TINY_BELOW_CM 10

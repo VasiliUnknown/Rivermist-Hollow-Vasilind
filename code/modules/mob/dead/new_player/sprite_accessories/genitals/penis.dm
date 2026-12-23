@@ -31,15 +31,17 @@
 /// The special sizes for species with their own sheet are also in pintle.dmi.
 /datum/sprite_accessory/genitals/penis/get_icon(obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	var/obj/item/organ/genitals/penis/penis = organ
-	if(icon != PINTLE_ICON && istype(penis) && penis.get_shown_organ_size() >= MASSIVE_PENIS_SIZE)
-		return PINTLE_ICON
+	if(icon != PINTLE_ICON && istype(penis))
+		var/size = penis.get_shown_organ_size()
+		if(size == TINY_PENIS_SIZE || size >= MASSIVE_PENIS_SIZE)
+			return PINTLE_ICON
 	return ..()
 
 /datum/sprite_accessory/genitals/penis/adjust_appearance_list(list/appearance_list, obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	gender_genitals_adjust(appearance_list, organ, bodypart, owner, OFFSET_PENIS)
 
-/// Some choices share art at sizes 1–3 but have distinct drawings in the larger sets.
-/datum/sprite_accessory/genitals/penis/proc/get_large_shape(obj/item/organ/genitals/penis/penis)
+/// Some choices share art at sizes 1–3 but have distinct tiny and large drawings.
+/datum/sprite_accessory/genitals/penis/proc/get_special_shape(obj/item/organ/genitals/penis/penis)
 	if(icon_state == "barbknot" && penis.penis_type == PENIS_TYPE_BARBED)
 		return "barbed"
 	if(istype(src, /datum/sprite_accessory/genitals/penis/tapered_mammal))
@@ -64,7 +66,7 @@
 					return "slit_2"
 	var/size = penis.get_shown_organ_size()
 	var/erect = penis.erect_state == ERECT_STATE_HARD
-	var/shape = size >= MASSIVE_PENIS_SIZE ? get_large_shape(penis) : icon_state
+	var/shape = (size == TINY_PENIS_SIZE || size >= MASSIVE_PENIS_SIZE) ? get_special_shape(penis) : icon_state
 	return "[shape]_[size][erect ? "_erect" : ""]"
 
 /datum/sprite_accessory/genitals/penis/proc/get_taur_icon_state(obj/item/organ/organ, mob/living/carbon/owner)
@@ -80,7 +82,10 @@
 				return "m_penis_slit_1_BEHIND"
 
 	var/size = penis.get_shown_organ_size()
-	var/taur_shape = size >= MASSIVE_PENIS_SIZE ? get_large_shape(penis) : get_taur_shape_name()
+	// Keep the same body layer as Small for shapes without a dedicated taur pose.
+	var/taur_shape = get_taur_shape_name()
+	if(size >= MASSIVE_PENIS_SIZE || (size == TINY_PENIS_SIZE && taur_shape))
+		taur_shape = get_special_shape(penis)
 	if(taur_shape == "human")
 		taur_shape = "plain"
 	if(!taur_shape)

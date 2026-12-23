@@ -124,9 +124,13 @@
 
 /// Sprite size bucket as shown now; a shrunken form can drop it to a smaller bucket.
 /obj/item/organ/genitals/penis/proc/get_shown_organ_size()
-	if(get_owner_size_scale() >= 1)
-		return organ_size
-	return min(organ_size, get_penis_visual_size(get_length_cm()))
+	var/size = organ_size
+	if(get_owner_size_scale() < 1)
+		size = min(size, get_penis_visual_size(get_length_cm()))
+	// Keep Small in saved organ data. Only the sprite and its cache key use size zero.
+	if(size == MIN_PENIS_SIZE && is_tiny_pintle())
+		return TINY_PENIS_SIZE
+	return size
 
 /obj/item/organ/genitals/penis/get_insert_girth()
 	// The extra length uses the widest ordinary fit for this shape, including form scaling.
