@@ -19,7 +19,8 @@
 	. = ..()
 
 /obj/item/organ/genitals/penis/get_render_key_state()
-	return "[get_shown_organ_size()]-[erect_state]-[sheath_type]"
+	// Barbed and Barbed Knotted use the same accessory but different large sprites.
+	return "[get_shown_organ_size()]-[erect_state]-[sheath_type]-[penis_type]"
 
 /obj/item/organ/genitals/penis/Insert(mob/living/M, special, drop_if_replaced, new_zone = null)
 	// The parent draws the body before returning from Insert.

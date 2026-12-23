@@ -28,7 +28,7 @@
 	shift_for_taur(appearance_list)
 	return appearance_list
 
-/// Species with a separate sheet use the shared states for the special sizes.
+/// The special sizes for species with their own sheet are also in pintle.dmi.
 /datum/sprite_accessory/genitals/penis/get_icon(obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	var/obj/item/organ/genitals/penis/penis = organ
 	if(icon != PINTLE_ICON && istype(penis) && penis.get_shown_organ_size() >= MASSIVE_PENIS_SIZE)
@@ -37,6 +37,16 @@
 
 /datum/sprite_accessory/genitals/penis/adjust_appearance_list(list/appearance_list, obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	gender_genitals_adjust(appearance_list, organ, bodypart, owner, OFFSET_PENIS)
+
+/// Some choices share art at sizes 1–3 but have distinct drawings in the larger sets.
+/datum/sprite_accessory/genitals/penis/proc/get_large_shape(obj/item/organ/genitals/penis/penis)
+	if(icon_state == "barbknot" && penis.penis_type == PENIS_TYPE_BARBED)
+		return "barbed"
+	if(istype(src, /datum/sprite_accessory/genitals/penis/tapered_mammal))
+		return "tapered_mammal"
+	if(istype(src, /datum/sprite_accessory/genitals/penis/ovipositor))
+		return "ovipositor"
+	return icon_state
 
 /datum/sprite_accessory/genitals/penis/get_icon_state(obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	var/obj/item/organ/genitals/penis/penis = organ
@@ -54,10 +64,7 @@
 					return "slit_2"
 	var/size = penis.get_shown_organ_size()
 	var/erect = penis.erect_state == ERECT_STATE_HARD
-	var/shape = icon_state
-	// Size four shares one drawing. The old, larger set has individual resting poses.
-	if(size == MASSIVE_PENIS_SIZE || (size == GIANT_PENIS_SIZE && (erect || icon != PINTLE_ICON)))
-		shape = "human"
+	var/shape = size >= MASSIVE_PENIS_SIZE ? get_large_shape(penis) : icon_state
 	return "[shape]_[size][erect ? "_erect" : ""]"
 
 /datum/sprite_accessory/genitals/penis/proc/get_taur_icon_state(obj/item/organ/organ, mob/living/carbon/owner)
@@ -73,9 +80,9 @@
 				return "m_penis_slit_1_BEHIND"
 
 	var/size = penis.get_shown_organ_size()
-	var/taur_shape = size == MASSIVE_PENIS_SIZE ? "plain" : get_taur_shape_name()
-	if(!taur_shape && size == GIANT_PENIS_SIZE)
-		taur_shape = "tapered"
+	var/taur_shape = size >= MASSIVE_PENIS_SIZE ? get_large_shape(penis) : get_taur_shape_name()
+	if(taur_shape == "human")
+		taur_shape = "plain"
 	if(!taur_shape)
 		return null
 
