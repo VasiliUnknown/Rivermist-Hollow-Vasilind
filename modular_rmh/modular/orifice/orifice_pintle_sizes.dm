@@ -1,5 +1,6 @@
 // Size effects adapted from Ratwood #2962 and #3285. Saved lengths stay in the normal range.
 #define TRAIT_MASSIVE_PINTLE "massive_pintle"
+#define MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT 2
 #define MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT 3
 #define MASSIVE_PINTLE_BLOOD_DRAIN 2
 #define MASSIVE_PINTLE_ENTRY_FAIL_CHANCE 20
@@ -39,7 +40,7 @@
 
 /datum/quirk/neutral/massive_pintle
 	name = "Massive Pintle"
-	desc = "My pintle measures between 55 and 75 cm. Arousal drains my blood. Entry has a 20% chance to fail. A successful entry stretches the opening immediately and causes intense pain without injury."
+	desc = "My pintle measures between 55 and 75 cm. Arousal drains my blood. Entry has a 20% chance to fail. A successful entry stretches the opening immediately and causes intense pain without injury. With Large Build, I cause double pain and cannot fit a tiny or Small Build partner."
 	point_value = 0
 	random_exempt = TRUE
 	traits_to_add = list(TRAIT_MASSIVE_PINTLE)
@@ -61,7 +62,8 @@
 	. = ..()
 	if(ishuman(owner))
 		var/mob/living/carbon/human/wearer = owner
-		wearer.update_body_parts(TRUE)
+		// add_quirk registers the selected length after this constructor returns.
+		addtimer(CALLBACK(wearer, TYPE_PROC_REF(/mob/living/carbon/human, update_body_parts), TRUE), 0)
 
 /datum/quirk/neutral/massive_pintle/on_remove()
 	. = ..()
@@ -85,19 +87,28 @@
 	if(user.blood_volume > blood_floor)
 		user.adjust_bloodvolume(-min(MASSIVE_PINTLE_BLOOD_DRAIN, user.blood_volume - blood_floor))
 
+/mob/living/proc/is_small_pintle_receiver()
+	return HAS_TRAIT(src, TRAIT_TINY) || has_quirk(/datum/quirk/neutral/small_sized)
+
+/// The caller already resolved the receiver of a real Massive Pintle.
+/mob/living/proc/blocks_massive_pintle_from(mob/living/insertor)
+	return insertor?.has_quirk(/datum/quirk/neutral/large_sized) && is_small_pintle_receiver()
+
 /// Apply the build multiplier once, after the normal force and speed scaling.
-/mob/living/proc/get_massive_pintle_pain(scaled_pain, datum/orifice/hole)
+/mob/living/proc/get_massive_pintle_pain(scaled_pain, datum/orifice/hole, mob/living/insertor)
 	if(stat == DEAD)
 		return 0
 	var/intensity = clamp(scaled_pain, PAIN_HIGH_EFFECT, ORIFICE_PAIN_CAP)
 	if(hole)
 		intensity *= hole.get_numbing_multiplier()
-	if(HAS_TRAIT(src, TRAIT_TINY) || has_quirk(/datum/quirk/neutral/small_sized))
+	if(insertor?.has_quirk(/datum/quirk/neutral/large_sized))
+		return is_small_pintle_receiver() ? 0 : intensity * MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT
+	if(is_small_pintle_receiver())
 		intensity *= MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT
 	return intensity
 
 /// A successful entry can be felt even if the action stops before its first cycle.
-/datum/orifice/proc/stretch_for_massive_pintle(mob/living/receiver)
+/datum/orifice/proc/stretch_for_massive_pintle(mob/living/receiver, mob/living/insertor)
 	stretch_toward(get_combined_girth(), share = 1)
 	// Let the existing status, sprite and recovery follow the new width immediately.
 	if(!gaped && get_stretch_ratio() >= ORIFICE_GAPE_ONSET_RATIO)
@@ -105,7 +116,7 @@
 	var/datum/component/arousal/arousal = receiver.GetComponent(/datum/component/arousal)
 	if(!arousal || receiver.stat == DEAD)
 		return
-	var/intensity = receiver.get_massive_pintle_pain(0, src)
+	var/intensity = receiver.get_massive_pintle_pain(0, src, insertor)
 	arousal.damage_from_pain(intensity)
 	if(!receiver.has_quirk(/datum/quirk/neutral/large_sized))
 		arousal.try_do_pain_effect(intensity, FALSE)
@@ -137,6 +148,10 @@
 	if(!receiver)
 		return FALSE
 	var/mob/living/insertor = receiver == action_user ? action_target : action_user
+	if(receiver.blocks_massive_pintle_from(insertor))
+		to_chat(insertor, span_warning("It won't fit. My partner is too small."))
+		to_chat(receiver, span_warning("It's too large to fit."))
+		return TRUE
 	var/datum/component/knotting/knot = insertor.GetComponent(/datum/component/knotting)
 	if(knot?.knotted_recipient == receiver)
 		return FALSE
@@ -164,5 +179,6 @@
 
 #undef TRAIT_MASSIVE_PINTLE
 #undef MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT
+#undef MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT
 #undef MASSIVE_PINTLE_BLOOD_DRAIN
 #undef MASSIVE_PINTLE_ENTRY_FAIL_CHANCE

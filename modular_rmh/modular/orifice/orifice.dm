@@ -585,7 +585,7 @@
 	transfer_penetrator_lube(action, penetrator)
 	var/mob/living/receiver = action.get_massive_pintle_receiver()
 	if(receiver && receiver == get_owner())
-		stretch_for_massive_pintle(receiver)
+		stretch_for_massive_pintle(receiver, penetrator)
 	else
 		warn_dryness(penetrator, girth)
 		stretch_toward(get_combined_girth(), action.force, ORIFICE_ENTRY_SHARE)

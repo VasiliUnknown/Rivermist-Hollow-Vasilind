@@ -398,7 +398,8 @@
 	pain_amt = get_scaled_pain(pain_amt, applied_force, applied_speed)
 	var/massive_fit = s_action?.get_massive_pintle_receiver() == user
 	if(massive_fit)
-		pain_amt = user.get_massive_pintle_pain(pain_amt, s_action.orifice_ref?.resolve())
+		var/mob/living/insertor = s_action.get_inserted_penis_owner(s_action.action_user, s_action.action_target)
+		pain_amt = user.get_massive_pintle_pain(pain_amt, s_action.orifice_ref?.resolve(), insertor)
 
 	if(user.stat == DEAD)
 		arousal_amt = 0

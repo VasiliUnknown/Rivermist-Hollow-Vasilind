@@ -19,7 +19,21 @@
 	. = ..()
 
 /obj/item/organ/genitals/penis/get_render_key_state()
-	return "[get_shown_organ_size()]-[erect_state]-[sheath_type]"
+	. = "[get_shown_organ_size()]-[erect_state]-[sheath_type]"
+	var/extra_pixels = get_massive_sprite_growth()
+	if(extra_pixels)
+		. += "-massive-[extra_pixels]"
+
+/// Three equal length bands. These frame sizes make the plain sprite 3x8, 4x8 and 4x9.
+/obj/item/organ/genitals/penis/proc/get_massive_sprite_growth()
+	if((sheath_type != SHEATH_TYPE_NONE && erect_state != ERECT_STATE_HARD) || !is_massive_pintle())
+		return 0
+	var/chosen_length = get_chosen_length_cm()
+	if(chosen_length < 62)
+		return 3
+	if(chosen_length < 69)
+		return 4
+	return 6
 
 /obj/item/organ/genitals/penis/Insert(mob/living/M, special, drop_if_replaced, new_zone = null)
 	. = ..()

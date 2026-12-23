@@ -766,6 +766,10 @@
  */
 /datum/sex_action/proc/can_continue(mob/living/user, mob/living/target)
 	SHOULD_CALL_PARENT(TRUE)
+	// A build can change while the action is running.
+	var/mob/living/receiver = get_massive_pintle_receiver(user, target)
+	if(receiver?.blocks_massive_pintle_from(receiver == user ? target : user))
+		return FALSE
 	// A device fitted mid-action, such as a pump, ends it.
 	return !get_blocked_organ_slot(user, target)
 
@@ -955,6 +959,9 @@
 		var/obj/item/organ/genitals/penis/user_penis = get_users_penis(user)
 		if(!user_penis)
 			to_chat(user, span_warning("You don't have a penis to use!"))
+			return FALSE
+		// A pressing action can retry storage without a new proposal.
+		if(user != target && is_orifice_penetration() && user_penis.is_massive_pintle() && target.blocks_massive_pintle_from(user))
 			return FALSE
 
 		// Create fake variant instead of removing real penis

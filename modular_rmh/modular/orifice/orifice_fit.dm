@@ -140,6 +140,9 @@ GLOBAL_LIST_INIT(orifice_size_queen_fit_curve, list(0.65, 0.3, 0.85, 0.6, 1.1, 1
 /datum/sex_action/proc/begin_orifice_penetration(mob/living/user, mob/living/target)
 	if(orifice_pressing)
 		return
+	var/mob/living/receiver = get_massive_pintle_receiver(user, target)
+	if(receiver?.blocks_massive_pintle_from(receiver == user ? target : user))
+		return
 	var/girth = get_penetration_girth(user, target)
 	if(!girth)
 		return
@@ -272,6 +275,9 @@ GLOBAL_LIST_INIT(orifice_size_queen_fit_curve, list(0.65, 0.3, 0.85, 0.6, 1.1, 1
 
 /// Menu hint for a penetration: how the target hole will take this action right now.
 /datum/sex_action/proc/get_orifice_fit_hint(mob/living/user, mob/living/target)
+	var/mob/living/massive_receiver = get_massive_pintle_receiver(user, target)
+	if(massive_receiver?.blocks_massive_pintle_from(massive_receiver == user ? target : user))
+		return "won't fit"
 	var/girth = get_penetration_girth(user, target)
 	if(!girth)
 		return null
@@ -282,4 +288,4 @@ GLOBAL_LIST_INIT(orifice_size_queen_fit_curve, list(0.65, 0.3, 0.85, 0.6, 1.1, 1
 		if(!istype(organ) || !organ.orifice_type)
 			return null
 		hole = organ.get_orifice()
-	return hole.get_fit_hint(girth, !!get_massive_pintle_receiver(user, target))
+	return hole.get_fit_hint(girth, !!massive_receiver)
