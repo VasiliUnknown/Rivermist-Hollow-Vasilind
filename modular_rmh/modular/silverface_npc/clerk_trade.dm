@@ -39,6 +39,12 @@
 			continue
 		if(!QDELETED(stack))
 			stack.forceMove(counter)
+	if(user)
+		for(var/obj/item/good in purchases)
+			if(QDELETED(good) || good.loc != counter)
+				continue
+			goods_awaiting[WEAKREF(good)] = WEAKREF(user)
+			RegisterSignal(good, COMSIG_MOVABLE_MOVED, PROC_REF(on_awaited_goods_moved), override = TRUE)
 	if(length(coins))
 		playsound(counter, 'sound/misc/coindispense.ogg', 100, FALSE, -1)
 	return !amount || length(coins)
@@ -63,12 +69,23 @@
 	if(amount > 0)
 		rmh_trade_dispense_coins(amount, get_turf(customer) || get_counter_turf())
 
-/// Manual withdrawals are available before a sale without closing the shop.
+/// Manual withdrawals are available before a sale without closing the shop, and from a clerk met on a break.
 /mob/living/simple_animal/silverface_merchant/proc/return_customer_cash(mob/customer, silent = FALSE)
-	if(QDELETED(customer) || trade_in_progress() || duty_state != SILVERFACE_DUTY_COUNTER)
+	if(QDELETED(customer) || trade_in_progress())
 		return 0
 	var/amount = get_customer_cash(customer)
-	if(amount <= 0 || !attend_counter(customer))
+	if(amount <= 0)
+		return 0
+	if(duty_state != SILVERFACE_DUTY_COUNTER)
+		if(IS_DEAD_OR_INCAP(customer) || !isturf(customer.loc) || customer.z != z || get_dist(src, customer) > 2 || !(src in dview(2, customer.loc)))
+			return 0
+		set_customer_cash(customer, 0)
+		if(!rmh_trade_dispense_coins(amount, customer.loc))
+			set_customer_cash(customer, amount)
+			return 0
+		to_chat(customer, span_notice("[src] returns the [amount] amna I left at the counter."))
+		return amount
+	if(!attend_counter(customer))
 		return 0
 	if(!can_hand_over(customer))
 		if(!silent)
@@ -82,7 +99,14 @@
 		set_reaction(customer, "greeting", custom_en = "Here's your [amount] amna.", custom_ru = "Держите ваши монеты. Возвращено [amount] амнов.")
 	return amount
 
-/// Only removing the clerk ends all accounts. Breaks and sleep leave them intact.
+/// Before leaving the counter, settle with everyone close enough to take their coins.
+/mob/living/simple_animal/silverface_merchant/proc/return_nearby_cash()
+	if(duty_state == SILVERFACE_DUTY_COUNTER && loc != counter_turf)
+		return
+	for(var/key in customer_cash.Copy())
+		return_customer_cash(locate(key), silent = TRUE)
+
+/// Only removing the clerk ends all accounts. Breaks and sleep leave the absent customers' coins intact.
 /mob/living/simple_animal/silverface_merchant/proc/return_all_customer_cash()
 	for(var/key in customer_cash)
 		var/mob/customer = locate(key)
@@ -93,24 +117,12 @@
 			rmh_trade_dispense_coins(amount, get_turf(customer) || get_counter_turf())
 	customer_cash.Cut()
 
-/mob/living/simple_animal/silverface_merchant/proc/get_pack_category(datum/supply_pack/pack)
-	return length(pack.group) ? pack.group : "Misc"
-
 /mob/living/simple_animal/silverface_merchant/proc/pack_in_stock(datum/supply_pack/P)
 	if(!sell_imports || QDELETED(P))
 		return FALSE
 	if(P.hidden || P.contraband || !P.unlocked || (P.special && !P.special_enabled))
 		return FALSE
-	return (get_pack_category(P) in enabled_cats)
-
-/mob/living/simple_animal/silverface_merchant/proc/get_market_pack(pack_type)
-	var/datum/world_faction/faction = SSmerchant.active_faction
-	if(!faction)
-		return null
-	if(istype(pack_type, /datum/supply_pack))
-		var/datum/supply_pack/pack = pack_type
-		pack_type = pack.type
-	return faction.faction_supply_packs[pack_type]
+	return ((P.group || "Misc") in enabled_cats)
 
 /mob/living/simple_animal/silverface_merchant/proc/get_resale_tax_rate(datum/rmh_trade_warehouse/warehouse)
 	if(!warehouse)
@@ -156,7 +168,7 @@
 	var/list/displayed_categories = list()
 	var/resale_rate = get_resale_tax_rate(warehouse)
 	if(isnull(haggle_mod))
-		haggle_mod = get_haggle_mod_pct(customer)
+		haggle_mod = get_price_mod_pct(customer)
 	var/serving = duty_state == SILVERFACE_DUTY_COUNTER && loc == counter_turf && !trade_in_progress()
 
 	if(sell_imports)
@@ -170,7 +182,7 @@
 				continue
 			var/list/display = index[pack_type]
 			if(!display || display["group"] != pack.group)
-				var/source_category = get_pack_category(pack)
+				var/source_category = pack.group || "Misc"
 				var/equipment = rmh_trade_pack_equipment_group(pack.contains) || rmh_trade_default_equipment_group(source_category)
 				display = list(
 					"group" = pack.group,
@@ -224,24 +236,6 @@
 
 	return list("categories" = categories, "rows" = rows, "resale_tax_rate" = resale_rate)
 
-/mob/living/simple_animal/silverface_merchant/proc/prepare_import_pack(datum/supply_pack/pack, datum/world_faction/faction, obj/effect/abstract/rmh_trade_staging/staging, list/prepared)
-	for(var/spawn_type in pack.contains)
-		if(!ispath(spawn_type, /atom/movable))
-			return FALSE
-		var/atom/movable/good = new spawn_type(staging)
-		if(QDELETED(good))
-			return FALSE
-		prepared += good
-		if(good.loc != staging)
-			return FALSE
-		if(pack.admin_spawned)
-			good.flags_1 |= ADMIN_SPAWNED_1
-		if(isitem(good))
-			var/list/quality_result = faction.get_faction_quality_calculator(good)
-			if(quality_result)
-				create_quality_item(good, quality_result[1], quality_override = quality_result[2])
-	return TRUE
-
 /// Shared atomic helper that stages, delivers, taxes, and logs a single import pack sale.
 /// Returns TRUE on successful delivery, FALSE if nothing was changed.
 /mob/living/simple_animal/silverface_merchant/proc/deliver_import_unit(datum/supply_pack/pack, datum/world_faction/faction, turf/destination, list/quote, mob/living/carbon/human/buyer, buyer_name, list/purchases)
@@ -252,7 +246,7 @@
 	var/delivered = FALSE
 	try
 		staging = new(destination)
-		if(!QDELETED(staging) && prepare_import_pack(pack, faction, staging, prepared) && get_market_pack(pack) == pack && pack_in_stock(pack))
+		if(!QDELETED(staging) && rmh_trade_prepare_import_pack(pack, faction, staging, prepared) && faction.faction_supply_packs[pack.type] == pack && pack_in_stock(pack))
 			delivered = rmh_trade_deliver_prepared(prepared, destination)
 	catch(var/exception/error)
 		stack_trace("Silverface NPC import delivery failed: [error]")
@@ -315,94 +309,6 @@
 	))
 	return TRUE
 
-/mob/living/simple_animal/silverface_merchant/proc/buy_import(mob/living/carbon/human/customer, row_id, expected_revision, expected_price)
-	if(trade_in_progress() || !attend_counter(customer))
-		set_reaction(customer, "off_duty", speak_in_world = TRUE)
-		return FALSE
-	var/datum/supply_pack/pack = rmh_trade_import_pack(row_id)
-	if(!pack || !pack_in_stock(pack))
-		to_chat(customer, span_warning("That offer is no longer available."))
-		return FALSE
-
-	var/datum/world_faction/faction = SSmerchant.active_faction
-	var/resale_rate = get_resale_tax_rate(get_merchant_warehouse())
-	var/haggle_mod = get_haggle_mod_pct(customer)
-	var/list/quote = get_pack_quote(pack, resale_rate, haggle_mod)
-	var/price = quote["price"]
-	var/parsed_price = silverface_parse_num(expected_price)
-	if(quote["price_revision"] != expected_revision || price != parsed_price)
-		to_chat(customer, span_warning("The offer changed. Check the current price."))
-		return FALSE
-
-	var/available = get_customer_cash(customer)
-	if(price <= 0 || available < price)
-		set_reaction(customer, "no_cash", speak_in_world = TRUE)
-		return FALSE
-
-	var/turf/destination = get_counter_turf(customer)
-	if(!destination || destination.density || !length(pack.contains))
-		return FALSE
-
-	var/list/purchases = list()
-	sale_in_progress = TRUE
-	set_customer_cash(customer, 0)
-	var/delivered = deliver_import_unit(pack, faction, destination, quote, customer, customer.real_name, purchases)
-	if(delivered)
-		settle_order_cash(customer, available - price, purchases)
-	sale_in_progress = FALSE
-
-	if(!delivered)
-		set_customer_cash(customer, get_customer_cash(customer) + available)
-		to_chat(customer, span_warning("The delivery could not be completed."))
-		return FALSE
-
-	playsound(src, 'sound/misc/coininsert.ogg', 100, FALSE, -1)
-	set_reaction(customer, "buy", speak_in_world = TRUE)
-	SStgui.close_user_uis(customer, src)
-	SSmerchant.refresh_ledger_uis()
-	return TRUE
-
-/mob/living/simple_animal/silverface_merchant/proc/buy_warehouse_listing(mob/living/carbon/human/customer, listing_id, expected_revision, expected_price)
-	if(trade_in_progress() || !attend_counter(customer))
-		set_reaction(customer, "off_duty", speak_in_world = TRUE)
-		return FALSE
-	var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
-	var/turf/destination = get_counter_turf(customer)
-	var/price = silverface_parse_num(expected_price)
-	var/revision = silverface_parse_num(expected_revision)
-	if(!warehouse || !isnum(price) || price <= 0 || floor(price) != price || !isnum(revision))
-		return FALSE
-
-	var/available = get_customer_cash(customer)
-	if(available < price)
-		set_reaction(customer, "no_cash", speak_in_world = TRUE)
-		return FALSE
-
-	var/resale_rate = warehouse.resale_tax_rate
-	var/resale_tax = round(price * (resale_rate / 100))
-	var/earnings_delta = price - resale_tax
-	if(shift_earnings > SILVERFACE_MAX_SHIFT_EARNINGS - earnings_delta)
-		to_chat(customer, span_warning("The Merchant must collect this clerk's shift earnings before more sales can be recorded."))
-		return FALSE
-
-	var/list/purchases = list()
-	sale_in_progress = TRUE
-	set_customer_cash(customer, 0)
-	var/delivered = deliver_warehouse_unit(warehouse, listing_id, revision, price, price, resale_rate, destination, customer, customer.real_name, purchases)
-	if(delivered)
-		settle_order_cash(customer, available - price, purchases)
-	sale_in_progress = FALSE
-	if(!delivered)
-		set_customer_cash(customer, get_customer_cash(customer) + available)
-		to_chat(customer, span_warning("That listing is no longer available at this price."))
-		return FALSE
-
-	warehouse.queue_refresh()
-	playsound(src, 'sound/misc/coininsert.ogg', 100, FALSE, -1)
-	set_reaction(customer, "buy", speak_in_world = TRUE)
-	SStgui.close_user_uis(customer, src)
-	return TRUE
-
 // ----------------------------------------------------------------------------
 // SHOPPING CART CHECKOUT & STOCKROOM FETCHING
 // The clerk holds payment and change while collecting an order. Commit each
@@ -422,7 +328,7 @@
 
 	var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
 	var/resale_rate = get_resale_tax_rate(warehouse)
-	var/haggle_mod = get_haggle_mod_pct(customer)
+	var/haggle_mod = get_price_mod_pct(customer)
 	var/list/validated_lines = list()
 	var/list/warehouse_qty_by_id = list()
 	var/total_cost = 0
@@ -434,19 +340,19 @@
 		var/row_id = entry["row_id"]
 		if(!istext(row_id) || length(row_id) > 80)
 			return list("ok" = FALSE, "error" = "invalid_cart")
-		var/qty = silverface_parse_num(entry["qty"])
+		var/qty = guild_ui_number(entry["qty"])
 		if(!isnum(qty) || qty < 1 || floor(qty) != qty)
 			return list("ok" = FALSE, "error" = "invalid_cart")
 		total_qty += qty
 		if(total_qty > SILVERFACE_MAX_CART_QTY)
 			return list("ok" = FALSE, "error" = "too_many_items")
 
-		var/expected_price = silverface_parse_num(entry["expected_price"])
+		var/expected_price = guild_ui_number(entry["expected_price"])
 		var/expected_revision = entry["expected_revision"]
 
 		if(findtext(row_id, "merchant_import:") == 1)
 			var/datum/supply_pack/pack = rmh_trade_import_pack(row_id)
-			if(!istype(pack) || !pack_in_stock(pack) || get_market_pack(pack) != pack)
+			if(!pack || !pack_in_stock(pack))
 				to_chat(customer, span_warning("One of the items in your cart is no longer available."))
 				return list("ok" = FALSE, "error" = "unavailable")
 			var/list/quote = get_pack_quote(pack, resale_rate, haggle_mod)
@@ -467,7 +373,7 @@
 			if(!warehouse)
 				return list("ok" = FALSE, "error" = "unavailable")
 			var/datum/rmh_trade_listing/listing = warehouse.listings[row_id]
-			var/parsed_rev = silverface_parse_num(expected_revision)
+			var/parsed_rev = guild_ui_number(expected_revision)
 			var/effective_price = listing ? apply_haggle_price(listing.price, haggle_mod) : 0
 			if(!listing || listing.state != "published" || listing.revision != parsed_rev || effective_price != expected_price)
 				to_chat(customer, span_warning("A local warehouse item in your cart changed or sold out."))
@@ -637,8 +543,7 @@
 	stop_pathing()
 	face_atom(target_storage)
 	playsound(target_storage, 'sound/misc/cupboard_open.ogg', 75, TRUE, -1)
-	var/idx = rand(1, 2)
-	show_overhead_line(get_dialogue_line("rummaging", idx, "en"), get_dialogue_line("rummaging", idx, "ru"))
+	say_line("rummaging", 2)
 	active_order["phase"] = "rummaging"
 	active_order["rummage_until"] = world.time + 2.2 SECONDS
 	SStgui.update_uis(src)
@@ -679,7 +584,7 @@
 			// Demand changes after each unit. Account for the price already paid.
 			var/list/quote = line["quote"]
 			for(var/i in 1 to qty)
-				if(!istype(pack) || !pack_in_stock(pack) || get_market_pack(pack) != pack)
+				if(!pack || !pack_in_stock(pack))
 					refund_total += unit_price
 					continue
 				if(!deliver_import_unit(pack, faction, drop, quote, buyer, buyer_name, purchases))
@@ -771,7 +676,3 @@
 	set_reaction(merchant, "payout", speak_in_world = TRUE)
 	to_chat(merchant, span_notice("[name] hands over [net] amna from shift earnings ([tax] amna - [shift_treasury_tax_pct]% - paid directly to the City Treasury)."))
 	return list("ok" = TRUE, "gross" = gross, "tax" = tax, "net" = net)
-
-// ----------------------------------------------------------------------------
-// INTERACTIONS & COUNTER CLICK
-// ----------------------------------------------------------------------------

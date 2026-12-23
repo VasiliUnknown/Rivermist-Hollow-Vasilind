@@ -4,10 +4,10 @@
 	if(customer.real_name in GLOB.outlawed_players)
 		set_reaction(customer, "outlaw", speak_in_world = TRUE)
 		return FALSE
-	var/proprietor = is_proprietor(customer)
-	if(duty_state == SILVERFACE_DUTY_COUNTER && !proprietor && !attend_counter(customer))
+	var/director = can_direct(customer)
+	if(duty_state == SILVERFACE_DUTY_COUNTER && !director && !attend_counter(customer))
 		return FALSE
-	if(duty_state != SILVERFACE_DUTY_COUNTER && duty_state != SILVERFACE_DUTY_FETCHING && duty_state != SILVERFACE_DUTY_BUYBACK && !proprietor)
+	if(duty_state != SILVERFACE_DUTY_COUNTER && duty_state != SILVERFACE_DUTY_FETCHING && duty_state != SILVERFACE_DUTY_BUYBACK && !director)
 		set_reaction(customer, (duty_state == SILVERFACE_DUTY_SLEEPING) ? "sleeping" : "off_duty", speak_in_world = TRUE)
 		return FALSE
 	set_reaction(customer, (duty_state == SILVERFACE_DUTY_FETCHING) ? "order_accepted" : ((duty_state == SILVERFACE_DUTY_COUNTER || duty_state == SILVERFACE_DUTY_BUYBACK) ? "greeting" : ((duty_state == SILVERFACE_DUTY_SLEEPING) ? "sleeping" : "off_duty")), speak_in_world = FALSE)
@@ -21,13 +21,13 @@
 	if(!ishuman(user) || user.stat)
 		return UI_CLOSE
 	var/busy_away = (duty_state == SILVERFACE_DUTY_FETCHING || duty_state == SILVERFACE_DUTY_BUYBACK)
-	var/max_range = busy_away ? 10 : (is_proprietor(user) ? 5 : 4)
+	var/max_range = busy_away ? 10 : (can_direct(user) ? 5 : 4)
 	var/turf/ref_turf = (busy_away && counter_turf) ? counter_turf : get_turf(src)
 	if(!ref_turf || ref_turf.z != user.z || get_dist(ref_turf, user) > max_range)
 		return UI_CLOSE
 	if(user.real_name in GLOB.outlawed_players)
 		return UI_CLOSE
-	if(duty_state != SILVERFACE_DUTY_COUNTER && !busy_away && !is_proprietor(user))
+	if(duty_state != SILVERFACE_DUTY_COUNTER && !busy_away && !can_direct(user))
 		return UI_CLOSE
 	return UI_INTERACTIVE
 
@@ -38,7 +38,7 @@
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
 		var/lang = get_preferred_ui_language(user)
-		var/is_manage_win = (customer_open_tab[REF(user)] == "manage" && is_proprietor(user))
+		var/is_manage_win = (customer_open_tab[REF(user)] == "manage" && can_direct(user))
 		var/win_title = is_manage_win ? ((lang == "ru") ? "[name] - Настройки" : "[name] - Settings") : ((lang == "ru") ? "[name] - Торговая лавка" : "[name] - Guild Shop")
 		ui = new(user, src, "SilverfaceMerchant", win_title, 900, 760)
 		// Sales, duty transitions, warehouse changes and market rotations push updates.
@@ -78,18 +78,18 @@
 
 	var/haggle_mod = get_haggle_mod_pct(customer)
 	var/list/rec = customer_reaction[REF(customer)]
-	var/mood = (personality && islist(rec)) ? personality.get_event_mood(rec["event"]) : "idle"
+	var/mood = (islist(rec)) ? personality.get_event_mood(rec["event"]) : "idle"
 	if(haggle_mod > 0)
 		mood = "annoyed"
 	else if(haggle_mod < 0)
 		mood = "happy"
-	var/portrait_url = get_custom_portrait_url(mood)
-	var/window_mode = (customer_open_tab[REF(customer)] == "manage" && proprietor) ? "manage" : "trade"
+	var/portrait_url = get_portrait_url(mood)
+	var/window_mode = (customer_open_tab[REF(customer)] == "manage" && can_direct(customer)) ? "manage" : "trade"
 	var/list/data = list(
 		"lang" = lang,
-		"clerk_name" = personality ? personality.get_name(lang) : name,
-		"clerk_title" = personality ? personality.get_title(lang) : null,
-		"personality_id" = personality ? personality.id : "generic",
+		"clerk_name" = personality.get_text("name", lang),
+		"clerk_title" = personality.get_text("title", lang),
+		"personality_id" = personality.id,
 		"duty_state" = duty_state,
 		"active_order" = order_info,
 		"line" = get_user_reaction_line(customer, lang),
@@ -104,46 +104,48 @@
 		"haggle_seconds_left" = get_haggle_seconds_left(customer),
 		"gift_bonus" = get_gift_bonus(customer),
 		"gift_seconds_left" = get_gift_seconds_left(customer),
-		"dossier" = personality && can_view_dossier(customer) ? personality.get_dossier(lang) : null,
+		"dossier" = can_view_dossier(customer) ? personality.get_dossier(lang) : null,
 		"tariff_rate_pct" = round(SStreasury.tax_value * 100),
 		"markup_pct" = markup_pct,
 		"sell_imports" = sell_imports ? TRUE : FALSE,
 	)
 
 	if(window_mode == "trade")
-		var/list/catalog = get_trade_catalog(can_read, cash, warehouse, customer, haggle_mod)
+		var/list/catalog = get_trade_catalog(can_read, cash, warehouse, customer)
 		data += catalog
 
-	if(proprietor && window_mode == "manage")
-		var/gross = shift_earnings
-		var/tax_est = round(gross * (shift_treasury_tax_pct / 100))
-		var/list/cat_toggles = list()
-		for(var/cat in all_public_cats)
-			cat_toggles += list(list(
-				"id" = cat,
-				"enabled" = (cat in enabled_cats) ? TRUE : FALSE,
-			))
+	if(window_mode == "manage")
 		var/obj/structure/table/bound_table = counter_table_ref?.resolve()
 		data["management"] = list(
-			"markup_min" = SILVERFACE_MARKUP_MIN,
-			"markup_max" = SILVERFACE_MARKUP_MAX,
-			"shift_earnings" = gross,
-			"shift_tax_pct" = shift_treasury_tax_pct,
-			"shift_tax_est" = tax_est,
-			"shift_net_est" = max(0, gross - tax_est),
-			"sales_count" = sales_count,
-			"total_gross_sales" = total_gross_sales,
-			"total_paid_to_merchant" = total_paid_to_merchant,
-			"total_tax_to_treasury" = total_tax_to_treasury,
 			"has_custom_rest" = rest_turf ? TRUE : FALSE,
 			"shop_area_name" = shop_area ? shop_area.name : "",
 			"counter_table_detected" = is_counter_table(bound_table) ? TRUE : FALSE,
 			"schedule_mode" = schedule_mode,
-			"sales_log" = sales_log,
-			"category_toggles" = cat_toggles,
 		)
-		if(warehouse)
-			data["warehouse"] = warehouse.owner_data(can_read)
+		if(proprietor)
+			var/tax_est = round(shift_earnings * (shift_treasury_tax_pct / 100))
+			var/list/cat_toggles = list()
+			for(var/cat in all_public_cats)
+				cat_toggles += list(list(
+					"id" = cat,
+					"enabled" = (cat in enabled_cats) ? TRUE : FALSE,
+				))
+			data["management"] += list(
+				"markup_min" = SILVERFACE_MARKUP_MIN,
+				"markup_max" = SILVERFACE_MARKUP_MAX,
+				"shift_earnings" = shift_earnings,
+				"shift_tax_pct" = shift_treasury_tax_pct,
+				"shift_tax_est" = tax_est,
+				"shift_net_est" = max(0, shift_earnings - tax_est),
+				"sales_count" = sales_count,
+				"total_gross_sales" = total_gross_sales,
+				"total_paid_to_merchant" = total_paid_to_merchant,
+				"total_tax_to_treasury" = total_tax_to_treasury,
+				"sales_log" = sales_log,
+				"category_toggles" = cat_toggles,
+			)
+			if(warehouse)
+				data["warehouse"] = warehouse.owner_data(can_read)
 
 	return data
 
@@ -154,7 +156,11 @@
 	if(ui?.user != usr || !ishuman(usr) || ui_status(usr, GLOB.physical_state) != UI_INTERACTIVE)
 		return FALSE
 	var/mob/living/carbon/human/customer = usr
-	var/proprietor = is_proprietor(customer)
+	var/static/list/customer_actions = list("import_preview", "deposit", "refund", "checkout_cart")
+	var/static/list/shift_orders = list("cmd_counter", "cmd_rest", "cmd_sleep", "set_counter_post", "rescan_shop", "set_rest_spot", "toggle_schedule")
+	// Everything not listed here concerns the Merchant's money or stock.
+	if(!(action in customer_actions) && !((action in shift_orders) ? can_direct(customer) : is_proprietor(customer)))
+		return FALSE
 
 	switch(action)
 		if("import_preview")
@@ -177,47 +183,30 @@
 			ui.send_update()
 			return FALSE
 
-		if("buy")
-			if(sale_in_progress)
-				return FALSE
-			var/row_id = params["row_id"]
-			if(!istext(row_id) || length(row_id) > 80)
-				return FALSE
-			if(findtext(row_id, "merchant_import:") == 1)
-				buy_import(customer, row_id, params["expected_revision"], params["expected_price"])
-			else
-				buy_warehouse_listing(customer, row_id, params["expected_revision"], params["expected_price"])
-			return TRUE
-
 		if("checkout_cart")
 			if(sale_in_progress)
 				return FALSE
-			start_cart_order(customer, params["items"])
+			var/list/result = start_cart_order(customer, params["items"])
+			// The window closes on success. Otherwise refresh the prices, so the cart can be tried again.
+			if(!result["ok"])
+				ui.send_update()
 			return FALSE
 
-		// --- Proprietor Commands & Discussions ---
+		// --- Shift orders and discussions ---
 		if("cmd_counter")
-			if(!proprietor)
-				return FALSE
 			// Duty procs already notify every open window, including callers outside TGUI.
 			call_to_counter(customer)
 			return FALSE
 
 		if("cmd_rest")
-			if(!proprietor)
-				return FALSE
 			send_to_rest(customer)
 			return FALSE
 
 		if("cmd_sleep")
-			if(!proprietor)
-				return FALSE
 			send_to_sleep(customer)
 			return FALSE
 
 		if("set_counter_post")
-			if(!proprietor)
-				return FALSE
 			var/turf/T = get_turf(src)
 			if(!T || T.density)
 				return FALSE
@@ -232,8 +221,6 @@
 			return TRUE
 
 		if("rescan_shop")
-			if(!proprietor)
-				return FALSE
 			if(!can_change_duty(customer))
 				return FALSE
 			var/found_table = bind_shop_area(get_turf(src))
@@ -243,8 +230,6 @@
 			return TRUE
 
 		if("set_rest_spot")
-			if(!proprietor)
-				return FALSE
 			var/turf/T = get_turf(customer)
 			if(!T || T.density || isopenspace(T) || istype(get_area(T), /area/outdoors) || !can_change_duty(customer))
 				set_reaction(customer, "sent_sleep", custom_en = "Choose a bedroom indoors when I'm free.", custom_ru = "Выберите спальню внутри здания, когда я освобожусь.")
@@ -259,9 +244,7 @@
 			return TRUE
 
 		if("set_markup")
-			if(!proprietor)
-				return FALSE
-			var/val = silverface_parse_num(params["markup"])
+			var/val = guild_ui_number(params["markup"])
 			if(!isnum(val))
 				return FALSE
 			markup_pct = clamp(round(val), SILVERFACE_MARKUP_MIN, SILVERFACE_MARKUP_MAX)
@@ -269,15 +252,11 @@
 			return TRUE
 
 		if("toggle_imports")
-			if(!proprietor)
-				return FALSE
 			sell_imports = !sell_imports
 			set_reaction(customer, "goods_updated", speak_in_world = TRUE)
 			return TRUE
 
 		if("toggle_schedule")
-			if(!proprietor)
-				return FALSE
 			schedule_mode = (schedule_mode == SILVERFACE_SCHEDULE_DAY) ? SILVERFACE_SCHEDULE_ALWAYS : SILVERFACE_SCHEDULE_DAY
 			apply_shift_schedule(GLOB.tod)
 			set_reaction(customer, "arrived_counter", speak_in_world = TRUE,
@@ -286,8 +265,6 @@
 			return TRUE
 
 		if("toggle_category")
-			if(!proprietor)
-				return FALSE
 			var/cat = params["category"]
 			if(!istext(cat) || !(cat in all_public_cats))
 				return FALSE
@@ -299,14 +276,10 @@
 			return TRUE
 
 		if("collect_shift_earnings")
-			if(!proprietor)
-				return FALSE
 			collect_shift_earnings(customer)
 			return TRUE
 
 		if("chat_business")
-			if(!proprietor)
-				return FALSE
 			var/tax_est = round(shift_earnings * (shift_treasury_tax_pct / 100))
 			var/net_est = max(0, shift_earnings - tax_est)
 			set_reaction(customer, "greeting", speak_in_world = TRUE,
@@ -315,18 +288,14 @@
 			return TRUE
 
 		if("chat_prices")
-			if(!proprietor)
-				return FALSE
 			var/town_tax = round(SStreasury.tax_value * 100)
 			var/resale = get_resale_tax_rate(get_merchant_warehouse())
 			set_reaction(customer, "prices_updated", speak_in_world = TRUE,
-				custom_en = "Right now my counter markup is [markup_pct]%, town import tax is [town_tax]%, local resale tax is [resale]%, and the Crown takes [shift_treasury_tax_pct]% when you cash out my shift box.",
+				custom_en = "Right now my counter markup is [markup_pct]%, town import tax is [town_tax]%, local resale tax is [resale]%, and the city treasury takes [shift_treasury_tax_pct]% when you cash out my shift box.",
 				custom_ru = "Сейчас наценка прилавка - [markup_pct]%, городской налог на импорт - [town_tax]%, налог на перепродажу - [resale]%, а при выдаче моей сменной выручки казна забирает [shift_treasury_tax_pct]%.")
 			return TRUE
 
 		if("chat_goods")
-			if(!proprietor)
-				return FALSE
 			var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
 			var/local_count = warehouse ? length(warehouse.public_rows(TRUE)) : 0
 			set_reaction(customer, "goods_updated", speak_in_world = TRUE,
@@ -335,12 +304,10 @@
 			return TRUE
 
 		if("warehouse_resale_tax")
-			if(!proprietor)
-				return FALSE
 			var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
 			if(!warehouse)
 				return FALSE
-			var/rate = silverface_parse_num(params["rate"])
+			var/rate = guild_ui_number(params["rate"])
 			if(!isnum(rate) || rate < 0 || rate > 100 || floor(rate) != rate)
 				return FALSE
 			warehouse.resale_tax_rate = rate
@@ -349,9 +316,5 @@
 			SSmerchant.refresh_trade_uis()
 			return FALSE
 
-	if(proprietor)
-		var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
-		if(warehouse && warehouse.owner_action(action, params, customer))
-			return TRUE
-
-	return FALSE
+	var/datum/rmh_trade_warehouse/warehouse = get_merchant_warehouse()
+	return warehouse?.owner_action(action, params, customer)

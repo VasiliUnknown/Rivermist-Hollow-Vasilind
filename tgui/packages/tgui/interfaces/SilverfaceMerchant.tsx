@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { RestrictedInput } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
@@ -13,12 +12,31 @@ import {
   tradeRowStyle,
 } from './_common/TradeCatalog';
 import type { TradeCatalogRow, TradeCategory } from './_common/TradeCatalog';
+import {
+  badgeStyle,
+  CARD_BG,
+  CARD_SHADOW,
+  cardStyle,
+  FONT_LEAD,
+  FONT_SMALL,
+  headingStyle,
+  INK,
+  INK_FAINT,
+  INK_SOFT,
+  SEAL_AMBER,
+  SEAL_GREEN,
+  SEAL_RED,
+  TAB_ACTIVE_BG,
+  TITLE,
+  TITLE_FONT,
+  t,
+  type UiLang,
+} from './_common/guildWindow';
 import { TradeItemName } from './_common/TradeItemName';
 import { TradeTabButton } from './_common/TradeTabButton';
 import { WarehouseEditor } from './_common/WarehouseEditor';
 import type { TradeAction, WarehouseData } from './_common/WarehouseEditor';
 
-type UiLang = 'en' | 'ru';
 type DutyState =
   | 'counter'
   | 'resting'
@@ -74,6 +92,11 @@ type SalesLogEntry = {
 };
 
 type ManagementData = {
+  has_custom_rest: BooleanLike;
+  shop_area_name?: string;
+  counter_table_detected?: BooleanLike;
+  schedule_mode?: 'always' | 'day';
+  // The rest is sent only to the Merchant.
   markup_min: number;
   markup_max: number;
   shift_earnings: number;
@@ -84,10 +107,6 @@ type ManagementData = {
   total_gross_sales: number;
   total_paid_to_merchant: number;
   total_tax_to_treasury: number;
-  has_custom_rest: BooleanLike;
-  shop_area_name?: string;
-  counter_table_detected?: BooleanLike;
-  schedule_mode?: 'always' | 'day';
   sales_log?: SalesLogEntry[];
   category_toggles: CategoryToggle[];
 };
@@ -102,7 +121,6 @@ type DossierData = {
   disliked: string;
   gift_hint: string;
   can_apologize: BooleanLike;
-  outlaw_markup_pct: number;
 };
 
 type SilverfaceData = {
@@ -135,86 +153,15 @@ type SilverfaceData = {
   warehouse?: WarehouseData;
 };
 
-const INK = 'var(--p-ink)';
-const INK_SOFT = 'var(--p-ink-soft)';
-const INK_FAINT = 'var(--p-ink-faint)';
-const TITLE = 'var(--p-title)';
-const TITLE_FONT = 'var(--p-title-font)';
-const CARD_BG = 'var(--p-card-bg)';
-const CARD_SHADOW = 'var(--p-card-shadow)';
-const SEAL_GREEN = 'var(--p-seal-green)';
-const SEAL_AMBER = 'var(--p-seal-amber)';
-const SEAL_RED = 'var(--p-seal-red)';
-const TAB_ACTIVE_BG = 'var(--p-tab-active-bg)';
-
-const t = (lang: UiLang, en: string, ru: string) => (lang === 'ru' ? ru : en);
-
-const cardStyle: CSSProperties = {
-  background: CARD_BG,
-  border: `1px solid ${INK_FAINT}`,
-  borderRadius: '2px',
-  padding: '10px 14px',
-  marginBottom: '10px',
-  boxShadow: `1px 1px 4px ${CARD_SHADOW}`,
-};
-
-const headingStyle: CSSProperties = {
-  fontFamily: TITLE_FONT,
-  color: TITLE,
-  fontSize: '15px',
-  fontWeight: 'bold',
-  margin: '0 0 8px 0',
-  borderBottom: `1px solid ${INK_FAINT}`,
-  paddingBottom: '3px',
-};
-
-const dutyBadge = (state: DutyState, lang: UiLang) => {
-  if (state === 'counter') {
-    return {
-      label: t(lang, 'At Counter', 'За прилавком'),
-      color: SEAL_GREEN,
-    };
-  }
-  if (state === 'fetching') {
-    return {
-      label: t(lang, 'Fetching Order', 'Собирает заказ'),
-      color: SEAL_AMBER,
-    };
-  }
-  if (state === 'buyback') {
-    return {
-      label: t(lang, 'Storing Buyback', 'Выкупает вещи'),
-      color: SEAL_AMBER,
-    };
-  }
-  if (state === 'sleeping') {
-    return {
-      label: t(lang, 'Sleeping', 'Спит'),
-      color: SEAL_AMBER,
-    };
-  }
-  if (state === 'waiting') {
-    return {
-      label: t(lang, 'Awaiting orders', 'Ждёт приказа'),
-      color: SEAL_AMBER,
-    };
-  }
-  if (state === 'recalled') {
-    return {
-      label: t(lang, 'Answering the bell', 'Идёт на звонок'),
-      color: SEAL_AMBER,
-    };
-  }
-  if (state === 'returning') {
-    return {
-      label: t(lang, 'Returning to Post', 'Возвращается'),
-      color: SEAL_AMBER,
-    };
-  }
-  return {
-    label: t(lang, 'Resting / Off Duty', 'На отдыхе'),
-    color: SEAL_RED,
-  };
+const DUTY_BADGES: Record<DutyState, { en: string; ru: string; color: string }> = {
+  counter: { en: 'At Counter', ru: 'За прилавком', color: SEAL_GREEN },
+  fetching: { en: 'Fetching Order', ru: 'Собирает заказ', color: SEAL_AMBER },
+  buyback: { en: 'Storing Buyback', ru: 'Выкупает вещи', color: SEAL_AMBER },
+  sleeping: { en: 'Sleeping', ru: 'Спит', color: SEAL_AMBER },
+  waiting: { en: 'Awaiting orders', ru: 'Ждёт приказа', color: SEAL_AMBER },
+  recalled: { en: 'Answering the bell', ru: 'Идёт на звонок', color: SEAL_AMBER },
+  returning: { en: 'Returning to Post', ru: 'Возвращается', color: SEAL_AMBER },
+  resting: { en: 'Resting / Off Duty', ru: 'На отдыхе', color: SEAL_RED },
 };
 
 const CART_ANIMATION_CSS = `
@@ -359,7 +306,6 @@ function ClerkCatalog({
         expected_revision: item.revision,
       })),
     });
-    setCart([]);
   };
 
   const orderPhaseLabel = (phase: ActiveOrderInfo['phase']) => {
@@ -403,7 +349,7 @@ function ClerkCatalog({
           <div style={{ fontWeight: 'bold', color: TITLE, marginBottom: '3px' }}>
             {orderPhaseLabel(data.active_order.phase)}
           </div>
-          <div style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT }}>
+          <div style={{ fontSize: FONT_SMALL, color: INK_SOFT }}>
             {t(lang, 'Order:', 'Заказ:')} {data.active_order.items.join(', ')} (
             <b>{data.active_order.total_cost} a</b>)
           </div>
@@ -474,12 +420,12 @@ function ClerkCatalog({
                   <div style={{ textAlign: 'right' }}>
                     <strong>{row.price} a</strong>
                     {!!row.price_tariff && (
-                      <div style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT }}>
+                      <div style={{ fontSize: FONT_SMALL, color: INK_SOFT }}>
                         {t(lang, 'Import tax', 'Налог импорта')} {row.price_tariff} a
                       </div>
                     )}
                     {!!row.price_resale && (
-                      <div style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT }}>
+                      <div style={{ fontSize: FONT_SMALL, color: INK_SOFT }}>
                         {t(lang, 'Resale tax', 'Налог перепродажи')} {row.price_resale} a
                       </div>
                     )}
@@ -530,7 +476,7 @@ function ClerkCatalog({
             {cart.length > 0 && (
               <button
                 type="button"
-                style={{ ...tradeButtonStyle, fontSize: 'var(--p-font-small)', padding: '2px 6px' }}
+                style={{ ...tradeButtonStyle, fontSize: FONT_SMALL, padding: '2px 6px' }}
                 onClick={() => setCart([])}
               >
                 {t(lang, 'Clear', 'Очистить')}
@@ -552,7 +498,7 @@ function ClerkCatalog({
                 style={{
                   color: INK_SOFT,
                   fontStyle: 'italic',
-                  fontSize: 'var(--p-font-small)',
+                  fontSize: FONT_SMALL,
                   textAlign: 'center',
                   padding: '16px 4px',
                 }}
@@ -579,7 +525,7 @@ function ClerkCatalog({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                    <span style={{ flex: 1, fontWeight: 'bold', fontSize: 'var(--p-font-small)' }}>
+                    <span style={{ flex: 1, fontWeight: 'bold', fontSize: FONT_SMALL }}>
                       {canRead ? item.name : obscuredTradeText(item.name)}
                     </span>
                     <button
@@ -587,7 +533,7 @@ function ClerkCatalog({
                       style={{
                         ...tradeButtonStyle,
                         padding: '0 5px',
-                        fontSize: 'var(--p-font-small)',
+                        fontSize: FONT_SMALL,
                         color: SEAL_RED,
                         borderColor: SEAL_RED,
                       }}
@@ -599,7 +545,7 @@ function ClerkCatalog({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <button
                       type="button"
-                      style={{ ...tradeButtonStyle, padding: '0 6px', fontSize: 'var(--p-font-small)' }}
+                      style={{ ...tradeButtonStyle, padding: '0 6px', fontSize: FONT_SMALL }}
                       onClick={() => adjustQty(item.row_id, -1)}
                     >
                       -
@@ -609,7 +555,7 @@ function ClerkCatalog({
                     </span>
                     <button
                       type="button"
-                      style={{ ...tradeButtonStyle, padding: '0 6px', fontSize: 'var(--p-font-small)' }}
+                      style={{ ...tradeButtonStyle, padding: '0 6px', fontSize: FONT_SMALL }}
                       disabled={item.qty >= item.max_qty || totalQty >= 25}
                       onClick={() => adjustQty(item.row_id, 1)}
                     >
@@ -634,14 +580,14 @@ function ClerkCatalog({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
               <span style={{ color: INK_SOFT }}>{t(lang, 'Total:', 'Итого:')}</span>
-              <strong style={{ color: canAffordCart ? SEAL_GREEN : INK, fontSize: 'var(--p-font-lead)' }}>
+              <strong style={{ color: canAffordCart ? SEAL_GREEN : INK, fontSize: FONT_LEAD }}>
                 {totalCost} a
               </strong>
             </div>
             {cart.length > 0 && data.cash < totalCost && (
               <div
                 style={{
-                  fontSize: 'var(--p-font-small)',
+                  fontSize: FONT_SMALL,
                   color: SEAL_RED,
                   marginBottom: '6px',
                   fontStyle: 'italic',
@@ -678,23 +624,46 @@ function ClerkCatalog({
   );
 }
 
-function ManagementPanel({
-  data,
-  mgmt,
-  lang,
-  act,
-}: {
+/** A plain trade button, outlined and coloured when it marks a state. */
+function OrderButton(props: {
+  color?: string;
+  current?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      style={{
+        ...tradeButtonStyle,
+        fontWeight: props.current ? 'bold' : 'normal',
+        ...(props.color && { borderColor: props.color }),
+        ...(props.color && !props.current && { color: props.color }),
+      }}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+type ManagementProps = {
   data: SilverfaceData;
   mgmt: ManagementData;
   lang: UiLang;
   act: TradeAction;
-}) {
-  const [markupInput, setMarkupInput] = useState<number>(data.markup_pct);
+};
 
-  useEffect(() => {
-    setMarkupInput(data.markup_pct);
-  }, [data.markup_pct]);
+const DUTY_ORDERS = [
+  { state: 'counter', action: 'cmd_counter', color: SEAL_GREEN, en: 'Return to Counter', ru: 'Встать за прилавок' },
+  { state: 'resting', action: 'cmd_rest', color: SEAL_AMBER, en: 'Walk on floors 2 and 3', ru: 'Прогулка по 2-му и 3-му этажам' },
+  { state: 'sleeping', action: 'cmd_sleep', color: SEAL_AMBER, en: 'Sleep in quarters', ru: 'Отправить спать в спальню' },
+];
 
+function ManagementPanel({ data, mgmt, lang, act }: ManagementProps) {
+  const daytimeOnly = mgmt.schedule_mode === 'day';
   return (
     <div style={{ overflowY: 'auto', flex: 1, paddingRight: '4px' }}>
       {/* Duty & Rest Controls */}
@@ -712,81 +681,40 @@ function ManagementPanel({
           </div>
         )}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-          <button
-            type="button"
-            style={{
-              ...tradeButtonStyle,
-              fontWeight: data.duty_state === 'counter' ? 'bold' : 'normal',
-              borderColor: data.duty_state === 'counter' ? SEAL_GREEN : undefined,
-            }}
-            disabled={data.duty_state === 'counter'}
-            onClick={() => act('cmd_counter')}
-          >
-            {t(lang, 'Return to Counter', 'Встать за прилавок')}
-          </button>
-          <button
-            type="button"
-            style={{
-              ...tradeButtonStyle,
-              fontWeight: data.duty_state === 'resting' ? 'bold' : 'normal',
-              borderColor: data.duty_state === 'resting' ? SEAL_AMBER : undefined,
-            }}
-            disabled={data.duty_state === 'resting'}
-            onClick={() => act('cmd_rest')}
-          >
-            {t(lang, 'Walk on floors 2 and 3', 'Прогулка по 2-му и 3-му этажам')}
-          </button>
-          <button
-            type="button"
-            style={{
-              ...tradeButtonStyle,
-              fontWeight: data.duty_state === 'sleeping' ? 'bold' : 'normal',
-              borderColor: data.duty_state === 'sleeping' ? SEAL_AMBER : undefined,
-            }}
-            disabled={data.duty_state === 'sleeping'}
-            onClick={() => act('cmd_sleep')}
-          >
-            {t(lang, 'Sleep in quarters', 'Отправить спать в спальню')}
-          </button>
-          <button
-            type="button"
-            style={{
-              ...tradeButtonStyle,
-              marginLeft: 'auto',
-              borderColor: mgmt.schedule_mode === 'day' ? SEAL_AMBER : SEAL_GREEN,
-              color: mgmt.schedule_mode === 'day' ? SEAL_AMBER : SEAL_GREEN,
-            }}
-            onClick={() => act('toggle_schedule')}
-          >
-            {mgmt.schedule_mode === 'day'
-              ? t(lang, 'Schedule: Day Only', 'График: Днём (ночью спит)')
-              : t(lang, 'Schedule: 24/7', 'График: 24/7')}
-          </button>
+          {DUTY_ORDERS.map((order) => {
+            const current = data.duty_state === order.state;
+            return (
+              <OrderButton
+                key={order.state}
+                current={current}
+                color={current ? order.color : undefined}
+                disabled={current}
+                onClick={() => act(order.action)}
+              >
+                {t(lang, order.en, order.ru)}
+              </OrderButton>
+            );
+          })}
+          <div style={{ marginLeft: 'auto' }}>
+            <OrderButton color={daytimeOnly ? SEAL_AMBER : SEAL_GREEN} onClick={() => act('toggle_schedule')}>
+              {daytimeOnly
+                ? t(lang, 'Schedule: Day Only', 'График: Днём (ночью спит)')
+                : t(lang, 'Schedule: 24/7', 'График: 24/7')}
+            </OrderButton>
+          </div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-          <button
-            type="button"
-            style={tradeButtonStyle}
-            onClick={() => act('rescan_shop')}
-          >
+          <OrderButton onClick={() => act('rescan_shop')}>
             {t(lang, 'Auto-Detect Shop & Table', 'Найти лавку и стол')}
-          </button>
-          <button
-            type="button"
-            style={tradeButtonStyle}
-            onClick={() => act('set_counter_post')}
-          >
+          </OrderButton>
+          <OrderButton onClick={() => act('set_counter_post')}>
             {t(lang, 'Bind Clerk Tile as Counter Post', 'Запомнить место прилавка')}
-          </button>
-          <button
-            type="button"
-            style={tradeButtonStyle}
-            onClick={() => act('set_rest_spot')}
-          >
+          </OrderButton>
+          <OrderButton onClick={() => act('set_rest_spot')}>
             {t(lang, 'Set this room as bedroom', 'Назначить здесь спальню')}
-          </button>
+          </OrderButton>
         </div>
-        <div style={{ marginTop: '6px', fontSize: 'var(--p-font-small)', color: INK_SOFT, fontStyle: 'italic' }}>
+        <div style={{ marginTop: '6px', fontSize: FONT_SMALL, color: INK_SOFT, fontStyle: 'italic' }}>
           {t(lang, 'Shop:', 'Лавка:')} <b>{mgmt.shop_area_name || t(lang, 'Current Area', 'Текущая зона')}</b> ·{' '}
           {mgmt.counter_table_detected
             ? t(lang, 'Counter table detected.', 'Стол-прилавок найден.')
@@ -797,22 +725,36 @@ function ManagementPanel({
             : t(lang, 'Find a free bed in the guild.', 'Спать на свободной кровати в гильдии.')}
         </div>
       </div>
+      {!!data.is_proprietor && <OwnerPanel data={data} mgmt={mgmt} lang={lang} act={act} />}
+    </div>
+  );
+}
 
+/** Money and stock belong to the Merchant. Other officials see only the shift orders above. */
+function OwnerPanel({ data, mgmt, lang, act }: ManagementProps) {
+  const [markupInput, setMarkupInput] = useState<number>(data.markup_pct);
+
+  useEffect(() => {
+    setMarkupInput(data.markup_pct);
+  }, [data.markup_pct]);
+
+  return (
+    <>
       {/* Discuss Business / Prices / Stock */}
       <div style={cardStyle}>
         <div style={headingStyle}>
           {t(lang, 'Discuss with Clerk', 'Обсудить дела с приказчиком')}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          <button type="button" style={tradeButtonStyle} onClick={() => act('chat_business')}>
+          <OrderButton onClick={() => act('chat_business')}>
             {t(lang, 'How is business?', 'Как идёт торговля?')}
-          </button>
-          <button type="button" style={tradeButtonStyle} onClick={() => act('chat_prices')}>
+          </OrderButton>
+          <OrderButton onClick={() => act('chat_prices')}>
             {t(lang, 'Discuss prices & taxes', 'Обсудить цены и налоги')}
-          </button>
-          <button type="button" style={tradeButtonStyle} onClick={() => act('chat_goods')}>
+          </OrderButton>
+          <OrderButton onClick={() => act('chat_goods')}>
             {t(lang, 'Discuss stocked goods', 'Обсудить ассортимент')}
-          </button>
+          </OrderButton>
         </div>
       </div>
 
@@ -841,22 +783,21 @@ function ManagementPanel({
           <span style={{ flex: 1 }}>
             <strong>{t(lang, 'Net payout to Merchant:', 'Чистыми торговцу на руки:')}</strong>
           </span>
-          <strong style={{ color: SEAL_GREEN, fontSize: 'var(--p-font-lead)' }}>
+          <strong style={{ color: SEAL_GREEN, fontSize: FONT_LEAD }}>
             {mgmt.shift_net_est} a
           </strong>
-          <button
-            type="button"
-            style={{ ...tradeButtonStyle, borderColor: SEAL_GREEN, color: SEAL_GREEN }}
+          <OrderButton
+            color={SEAL_GREEN}
             disabled={mgmt.shift_earnings <= 0}
             onClick={() => act('collect_shift_earnings')}
           >
             {t(lang, 'Collect Shift Earnings', 'Забрать выручку')}
-          </button>
+          </OrderButton>
         </div>
         <div
           style={{
             marginTop: '6px',
-            fontSize: 'var(--p-font-small)',
+            fontSize: FONT_SMALL,
             color: INK_SOFT,
             display: 'flex',
             gap: '16px',
@@ -909,22 +850,14 @@ function ManagementPanel({
           <span style={{ flex: 1 }}>
             {t(lang, 'Public Guild Import Packs:', 'Публичные партии импорта Гильдии:')}
           </span>
-          <button
-            type="button"
-            style={{
-              ...tradeButtonStyle,
-              borderColor: data.sell_imports ? SEAL_GREEN : SEAL_RED,
-              color: data.sell_imports ? SEAL_GREEN : SEAL_RED,
-            }}
-            onClick={() => act('toggle_imports')}
-          >
+          <OrderButton color={data.sell_imports ? SEAL_GREEN : SEAL_RED} onClick={() => act('toggle_imports')}>
             {data.sell_imports
               ? t(lang, 'Enabled (Click to Pause)', 'Включены (выключить)')
               : t(lang, 'Paused (Click to Enable)', 'Выключены (включить)')}
-          </button>
+          </OrderButton>
         </div>
 
-        <div style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT, marginBottom: '6px' }}>
+        <div style={{ fontSize: FONT_SMALL, color: INK_SOFT, marginBottom: '6px' }}>
           {t(
             lang,
             'Allowed import categories for this clerk:',
@@ -958,7 +891,7 @@ function ManagementPanel({
           {t(lang, 'Recent Shift Sales', 'Журнал последних продаж')}
         </div>
         {!mgmt.sales_log || mgmt.sales_log.length === 0 ? (
-          <div style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT, fontStyle: 'italic' }}>
+          <div style={{ fontSize: FONT_SMALL, color: INK_SOFT, fontStyle: 'italic' }}>
             {t(lang, 'No sales recorded this shift yet.', 'За эту смену продаж пока не было.')}
           </div>
         ) : (
@@ -968,7 +901,7 @@ function ManagementPanel({
                 key={`${entry.time}-${entry.item}-${idx}`}
                 style={{
                   ...tradeRowStyle,
-                  fontSize: 'var(--p-font-small)',
+                  fontSize: FONT_SMALL,
                   padding: '3px 0',
                 }}
               >
@@ -976,13 +909,13 @@ function ManagementPanel({
                 <span style={{ flex: 1 }}>
                   <b>{entry.buyer}</b> - {entry.item}
                 </span>
-                <strong style={{ color: SEAL_GREEN }}>{entry.price} a</strong>
+                <strong style={{ color: entry.price < 0 ? SEAL_RED : SEAL_GREEN }}>{entry.price} a</strong>
               </div>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -1036,6 +969,15 @@ function ClerkWarehouseControls({
   );
 }
 
+const DOSSIER_ROWS = [
+  { key: 'strengths', en: 'Strengths:', ru: 'Сильные стороны:', color: SEAL_GREEN },
+  { key: 'weaknesses', en: 'Weaknesses:', ru: 'Слабые стороны:', color: SEAL_AMBER },
+  { key: 'likes', en: 'Likes:', ru: 'Любит:', color: SEAL_GREEN },
+  { key: 'dislikes', en: 'Dislikes:', ru: 'Не любит:', color: SEAL_RED },
+  { key: 'favored', en: 'Favored:', ru: 'Симпатия:', color: INK_SOFT },
+  { key: 'disliked', en: 'Hostile / Wary:', ru: 'Неприязнь:', color: SEAL_RED },
+] as const;
+
 function ClerkDossierCard({
   dossier,
   lang,
@@ -1056,7 +998,7 @@ function ClerkDossierCard({
         padding: '8px 12px',
         borderColor: INK_SOFT,
         background: 'rgba(60, 42, 24, 0.06)',
-        fontSize: 'var(--p-font-small)',
+        fontSize: FONT_SMALL,
         flexShrink: 0,
       }}
     >
@@ -1075,15 +1017,7 @@ function ClerkDossierCard({
           {t(lang, 'Dossier', 'Досье')}
         </b>
         {giftBonus > 0 ? (
-          <span
-            style={{
-              color: SEAL_GREEN,
-              border: `1px solid ${SEAL_GREEN}`,
-              borderRadius: '2px',
-              padding: '0 6px',
-              fontWeight: 'bold',
-            }}
-          >
+          <span style={{ ...badgeStyle(SEAL_GREEN), fontWeight: 'bold' }}>
             {t(
               lang,
               `Gift Charm Bonus: +${giftBonus} (${giftMins}m)`,
@@ -1095,27 +1029,11 @@ function ClerkDossierCard({
         )}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px', color: INK }}>
-        <div>
-          <b style={{ color: SEAL_GREEN }}>{t(lang, 'Strengths:', 'Сильные стороны:')}</b>{' '}
-          {dossier.strengths}
-        </div>
-        <div>
-          <b style={{ color: SEAL_AMBER }}>{t(lang, 'Weaknesses:', 'Слабые стороны:')}</b>{' '}
-          {dossier.weaknesses}
-        </div>
-        <div>
-          <b style={{ color: SEAL_GREEN }}>{t(lang, 'Likes:', 'Любит:')}</b> {dossier.likes}
-        </div>
-        <div>
-          <b style={{ color: SEAL_RED }}>{t(lang, 'Dislikes:', 'Не любит:')}</b> {dossier.dislikes}
-        </div>
-        <div>
-          <b style={{ color: INK_SOFT }}>{t(lang, 'Favored:', 'Симпатия:')}</b> {dossier.favored}
-        </div>
-        <div>
-          <b style={{ color: SEAL_RED }}>{t(lang, 'Hostile / Wary:', 'Неприязнь:')}</b>{' '}
-          {dossier.disliked}
-        </div>
+        {DOSSIER_ROWS.map((row) => (
+          <div key={row.key}>
+            <b style={{ color: row.color }}>{t(lang, row.en, row.ru)}</b> {dossier[row.key]}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1124,9 +1042,8 @@ function ClerkDossierCard({
 export const SilverfaceMerchant = () => {
   const { act, data } = useBackend<SilverfaceData>();
   const lang: UiLang = data.lang === 'ru' ? 'ru' : 'en';
-  const isProprietor = !!data.is_proprietor;
   const canRead = !!data.can_read;
-  const isManageMode = data.window_mode === 'manage' && isProprietor;
+  const isManageMode = data.window_mode === 'manage';
   const [manageTab, setManageTab] = useState<'manage' | 'warehouse'>('manage');
 
   useEffect(() => {
@@ -1140,7 +1057,7 @@ export const SilverfaceMerchant = () => {
   const giftBonus = data.gift_bonus ?? 0;
   const giftMins = Math.max(1, Math.ceil((data.gift_seconds_left ?? 0) / 60));
 
-  const badge = dutyBadge(data.duty_state, lang);
+  const badge = DUTY_BADGES[data.duty_state];
 
   return (
     <Window width={900} height={760} theme="parchment">
@@ -1191,21 +1108,11 @@ export const SilverfaceMerchant = () => {
                   {canRead ? data.clerk_name : obscuredTradeText(data.clerk_name)}
                 </b>
                 {canRead && data.clerk_title && (
-                  <span style={{ fontSize: 'var(--p-font-small)', color: INK_SOFT }}>
+                  <span style={{ fontSize: FONT_SMALL, color: INK_SOFT }}>
                     {data.clerk_title}
                   </span>
                 )}
-                <span
-                  style={{
-                    fontSize: 'var(--p-font-small)',
-                    color: badge.color,
-                    border: `1px solid ${badge.color}`,
-                    borderRadius: '2px',
-                    padding: '0 6px',
-                  }}
-                >
-                  {badge.label}
-                </span>
+                <span style={badgeStyle(badge.color)}>{t(lang, badge.en, badge.ru)}</span>
               </div>
               {!!data.line && (
                 <div style={{ marginTop: '4px', fontStyle: 'italic', color: INK }}>
@@ -1277,17 +1184,9 @@ export const SilverfaceMerchant = () => {
                 >
                   {t(lang, 'Refund', 'Забрать монеты')}
                 </button>
-                <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', color: INK_SOFT, fontSize: 'var(--p-font-small)' }}>
+                <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', color: INK_SOFT, fontSize: FONT_SMALL }}>
                   {haggleMod !== 0 && (
-                    <span
-                      style={{
-                        color: haggleMod < 0 ? SEAL_GREEN : SEAL_RED,
-                        border: `1px solid ${haggleMod < 0 ? SEAL_GREEN : SEAL_RED}`,
-                        borderRadius: '2px',
-                        padding: '0 6px',
-                        fontWeight: 'bold',
-                      }}
-                    >
+                    <span style={{ ...badgeStyle(haggleMod < 0 ? SEAL_GREEN : SEAL_RED), fontWeight: 'bold' }}>
                       {haggleMod < 0
                         ? t(lang, `Discount: ${haggleMod}% (${haggleMins}m)`, `Скидка: ${haggleMod}% (${haggleMins}м)`)
                         : t(lang, `Surcharge: +${haggleMod}% (${haggleMins}m)`, `Наценка (торг): +${haggleMod}% (${haggleMins}м)`)}

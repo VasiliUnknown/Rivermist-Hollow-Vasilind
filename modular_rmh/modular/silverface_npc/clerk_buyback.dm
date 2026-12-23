@@ -3,6 +3,8 @@
 // Appraises items laid on the counter table using the clerk's personality,
 // picks them up (parcel overlay), carries them via A* to a shippingcrate or
 // GOLDFACE, stows them, returns, and hands the coin payout into the seller's hands.
+// The price comes out of the shift earnings, so goods taken back out of storage
+// and sold again only move the shop's own coin.
 // ============================================================================
 
 #define SILVERFACE_DUTY_BUYBACK "buyback"
@@ -19,39 +21,38 @@
 		return FALSE
 	if(I.GetComponent(/datum/component/quest_object))
 		return FALSE
-	return TRUE
+	// Contents are not appraised, so the seller has to empty bags first.
+	return !length(I.contents)
+
+/// Goods set down for another customer are not the seller's to sell.
+/mob/living/simple_animal/silverface_merchant/proc/awaits_other_customer(obj/item/good, mob/seller)
+	var/datum/weakref/buyer_ref = good.weak_reference ? goods_awaiting[good.weak_reference] : null
+	var/mob/buyer = buyer_ref?.resolve()
+	return buyer && buyer != seller
+
+/mob/living/simple_animal/silverface_merchant/proc/on_awaited_goods_moved(obj/item/good)
+	SIGNAL_HANDLER
+	goods_awaiting -= WEAKREF(good)
+	UnregisterSignal(good, COMSIG_MOVABLE_MOVED)
+
+/// What a payout takes from the shift earnings. The treasury tax applies here as well,
+/// or the Merchant could empty the box untaxed by selling to their own clerk.
+/mob/living/simple_animal/silverface_merchant/proc/get_buyback_cost(payout)
+	return CEILING(payout * 100 / (100 - min(shift_treasury_tax_pct, 99)), 1)
 
 /mob/living/simple_animal/silverface_merchant/proc/appraise_buyback_item(obj/item/I, mob/living/carbon/human/seller)
 	if(!is_buyback_eligible(I))
 		return 0
-	var/datum/clerk_personality/P = personality
-	if(P && istype(I, /obj/item/book) && P.book_flat_min > 0 && P.book_flat_max >= P.book_flat_min)
-		return rand(P.book_flat_min, P.book_flat_max)
+	if(istype(I, /obj/item/book) && personality.book_flat_max)
+		return rand(personality.book_flat_min, personality.book_flat_max)
 
-	var/base_val = max(1, I.get_real_price())
-	var/mult = P ? P.buyback_mult : 0.65
-
-	if(P)
-		if(P.tool_buyback_mult != 1.0 && (istype(I, /obj/item/weapon/pick) || istype(I, /obj/item/weapon/chisel) || istype(I, /obj/item/weapon/shovel) || istype(I, /obj/item/weapon/hoe) || istype(I, /obj/item/weapon/sickle) || istype(I, /obj/item/weapon/pitchfork)))
-			mult *= P.tool_buyback_mult
-		else if(P.alcohol_buyback_mult != 1.0 && istype(I, /obj/item/reagent_containers/glass/bottle/beer))
-			mult *= P.alcohol_buyback_mult
-		else if(P.instrument_buyback_mult != 1.0 && istype(I, /obj/item/instrument))
-			mult *= P.instrument_buyback_mult
-		else if(P.shiny_buyback_mult != 1.0 && (istype(I, /obj/item/clothing/ring) || istype(I, /obj/item/clothing/neck)))
-			mult *= P.shiny_buyback_mult
-		else if(P.exotic_buyback_mult != 1.0 && length(I.enchantments))
-			mult *= P.exotic_buyback_mult
-
-		// Job-based modifiers (e.g. Dorgar respects Towners, underpays Adventurers)
-		var/datum/job/role = seller?.mind?.assigned_role
-		if(role)
-			if(P.towner_buyback_mult != 1.0 && istype(role, /datum/job/towner))
-				mult *= P.towner_buyback_mult
-			else if(P.adventurer_buyback_mult != 1.0 && istype(role, /datum/job/advclass))
-				mult *= P.adventurer_buyback_mult
-
-	return max(1, round(base_val * mult))
+	var/mult = personality.get_item_mult(I)
+	var/datum/job/role = seller?.mind?.assigned_role
+	if(istype(role, /datum/job/towner) || istype(role, /datum/job/advclass/towner))
+		mult *= personality.towner_buyback_mult
+	else if(is_adventurer(role))
+		mult *= personality.adventurer_buyback_mult
+	return max(1, round(max(1, I.get_real_price()) * mult))
 
 /mob/living/simple_animal/silverface_merchant/proc/get_table_buyback_quote(mob/living/carbon/human/seller)
 	var/obj/structure/table/table = counter_table_ref?.resolve()
@@ -61,7 +62,7 @@
 	if(!table_turf || !is_counter_table(table) || table.loc != table_turf)
 		return list("items" = items, "total" = 0)
 	for(var/obj/item/I in table_turf)
-		if(!is_buyback_eligible(I))
+		if(!is_buyback_eligible(I) || awaits_other_customer(I, seller))
 			continue
 		var/val = appraise_buyback_item(I, seller)
 		if(val <= 0)
@@ -72,19 +73,46 @@
 			break
 	return list("items" = items, "total" = total)
 
-/mob/living/simple_animal/silverface_merchant/proc/start_buyback_order(mob/living/carbon/human/seller)
+/// Names a price for the goods on the counter and takes nothing until the seller agrees.
+/mob/living/simple_animal/silverface_merchant/proc/offer_buyback(mob/living/carbon/human/seller)
+	if(!istype(seller) || trade_in_progress() || !attend_counter(seller))
+		return
+	var/list/quote = get_table_buyback_quote(seller)
+	if(buyback_refused(quote))
+		return
+	var/list/items = quote["items"]
+	var/list/lines = list()
+	for(var/obj/item/good as anything in items)
+		lines += "[good.name] - [items[good]]"
+	var/ru = get_preferred_ui_language(seller) == "ru"
+	var/agree = ru ? "Продать" : "Sell"
+	var/question = ru ? "Даю [quote["total"]] амнов за всё:" : "I'll pay [quote["total"]] amna for all of it:"
+	if(tgui_alert(seller, "[question] [lines.Join(", ")].", name, list(agree, ru ? "Не сейчас" : "Not now"), 30 SECONDS) == agree && check_radial_menu(seller))
+		start_buyback_order(seller, quote)
+
+/// Explains aloud why there is nothing to buy, or why the shop cannot afford it.
+/mob/living/simple_animal/silverface_merchant/proc/buyback_refused(list/quote)
+	if(!length(quote["items"]) || quote["total"] <= 0)
+		show_overhead_line("Lay your goods on the counter first, and empty any bags.", "Выложите вещи на стол, а сумки сначала опустошите.")
+		return "no_items"
+	if(get_buyback_cost(quote["total"]) > shift_earnings)
+		show_overhead_line("That's [quote["total"]] amna, more than I have in the box. Bring less, or come back later.", "Тут на [quote["total"]] амнов, столько в кассе нет. Принесите меньше или зайдите позже.")
+		return "no_funds"
+
+/mob/living/simple_animal/silverface_merchant/proc/start_buyback_order(mob/living/carbon/human/seller, list/quote = null)
 	if(!istype(seller) || sale_in_progress)
 		return list("ok" = FALSE, "error" = "busy")
 	if(trade_in_progress() || !attend_counter(seller))
 		set_reaction(seller, "order_busy", speak_in_world = TRUE)
 		return list("ok" = FALSE, "error" = "busy")
 
-	var/list/quote = get_table_buyback_quote(seller)
+	if(!quote)
+		quote = get_table_buyback_quote(seller)
+	var/refusal = buyback_refused(quote)
+	if(refusal)
+		return list("ok" = FALSE, "error" = refusal)
 	var/list/items = quote["items"]
 	var/total_payout = quote["total"]
-	if(!length(items) || total_payout <= 0)
-		show_overhead_line("Leave the items on the counter first so I can look them over.", "Выложите вещи на стол, я посмотрю.")
-		return list("ok" = FALSE, "error" = "no_items")
 
 	// Secure a destination before taking anything from the table.
 	var/list/storages = find_shop_storages(2)
@@ -97,18 +125,21 @@
 	duty_state = SILVERFACE_DUTY_BUYBACK
 	// Keep strong references while the goods are in transit, with their original quotes.
 	var/list/carried = list()
+	var/reserved = get_buyback_cost(total_payout)
+	shift_earnings -= reserved
 	active_buyback = list(
 		"seller_ref" = WEAKREF(seller),
 		"seller_name" = seller.real_name,
 		"items" = carried,
 		"payout" = 0,
+		"reserved" = reserved,
 		"storage_ref" = WEAKREF(storage),
 		"alternate_ref" = alternate ? WEAKREF(alternate) : null,
 		"phase" = "to_storage",
 	)
 	set_trip_deadline(active_buyback)
 	for(var/obj/item/item as anything in items)
-		if(QDELETED(item) || item.loc != get_counter_turf(seller) || !is_buyback_eligible(item))
+		if(QDELETED(item) || item.loc != get_counter_turf(seller) || !is_buyback_eligible(item) || awaits_other_customer(item, seller))
 			cancel_active_buyback()
 			return list("ok" = FALSE, "error" = "move_failed")
 		item.moveToNullspace()
@@ -118,9 +149,7 @@
 		carried[item] = items[item]
 
 	set_carrying_parcel(TRUE)
-	var/accept_en = get_dialogue_line("buyback_accept", 1, "en")
-	var/accept_ru = get_dialogue_line("buyback_accept", 1, "ru")
-	show_overhead_line("[total_payout] amna. [accept_en]", "[total_payout] амнов. [accept_ru]")
+	show_overhead_line("[total_payout] amna. [get_dialogue_line("buyback_accept", 1, "en")]", "[total_payout] амнов. [get_dialogue_line("buyback_accept", 1, "ru")]")
 	SStgui.close_user_uis(seller, src)
 	SStgui.update_uis(src)
 	tick_buyback_order()
@@ -188,8 +217,15 @@
 	var/datum/weakref/seller_ref = order["seller_ref"]
 	var/mob/living/carbon/human/seller = seller_ref?.resolve()
 	var/payout = order["payout"]
+	// Goods lost on the way are not paid for, so their share of the reserve goes back.
+	var/cost = get_buyback_cost(payout)
+	shift_earnings += order["reserved"] - cost
+	if(cost > payout)
+		SStreasury.give_money_treasury(cost - payout, "guild clerk purchase tax")
+		record_round_statistic(STATS_TAXES_COLLECTED, cost - payout)
+		total_tax_to_treasury += cost - payout
 	dispense_coins_to_hands_or_counter(payout, seller)
-	record_shift_sale(order["seller_name"], "Buyback payout", payout)
+	record_shift_sale(order["seller_name"], "Goods bought for the shop", -payout)
 	if(!QDELETED(src))
 		set_reaction(seller, "buyback_done", speak_in_world = TRUE)
 		playsound(src, 'sound/misc/coininsert.ogg', 100, FALSE, -1)
@@ -203,6 +239,7 @@
 		return finish_buyback_order()
 	var/list/order = active_buyback
 	active_buyback = null
+	shift_earnings += order["reserved"]
 	var/datum/weakref/seller_ref = order["seller_ref"]
 	var/mob/living/carbon/human/seller = seller_ref?.resolve()
 	var/turf/drop = get_counter_turf(seller)

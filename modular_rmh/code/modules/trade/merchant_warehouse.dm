@@ -156,7 +156,7 @@
 	var/delivered = FALSE
 	try
 		staging = new(destination)
-		if(!QDELETED(staging) && prepare_import_pack(pack, faction, staging, prepared) && can_trade(customer) && get_turf(customer) == destination && get_market_pack(pack) == pack && pack_in_stock(pack))
+		if(!QDELETED(staging) && rmh_trade_prepare_import_pack(pack, faction, staging, prepared) && can_trade(customer) && get_turf(customer) == destination && get_market_pack(pack) == pack && pack_in_stock(pack))
 			var/list/current_quote = get_pack_quote(pack, get_resale_tax_rate(get_merchant_warehouse()))
 			if(current_quote["price_revision"] == expected_revision)
 				delivered = rmh_trade_deliver_prepared(prepared, destination)
@@ -175,7 +175,8 @@
 	playsound(src, 'sound/misc/beep.ogg', 100, FALSE, -1)
 	return TRUE
 
-/obj/structure/fake_machine/merchantvend/proc/prepare_import_pack(datum/supply_pack/pack, datum/world_faction/faction, obj/effect/abstract/rmh_trade_staging/staging, list/prepared)
+/// Creates the goods of a pack in the staging area, with the quality the faction is known for.
+/proc/rmh_trade_prepare_import_pack(datum/supply_pack/pack, datum/world_faction/faction, obj/effect/abstract/rmh_trade_staging/staging, list/prepared)
 	for(var/spawn_type in pack.contains)
 		if(!ispath(spawn_type, /atom/movable))
 			return FALSE

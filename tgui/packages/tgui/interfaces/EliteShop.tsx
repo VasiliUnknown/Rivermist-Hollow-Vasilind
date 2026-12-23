@@ -5,10 +5,34 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import {
+  Amna,
+  badgeStyle,
+  CARD_SHADOW,
+  cardStyle,
+  FONT_LEAD,
+  FONT_SMALL,
+  type GuildAct,
+  INK,
+  INK_FAINT,
+  INK_SOFT,
+  InkButton,
+  noteStyle,
+  PARCHMENT_SHADOW,
+  pageStyle,
+  rulerStyle,
+  SEAL_AMBER,
+  SEAL_GREEN,
+  SEAL_RED,
+  TAB_ACTIVE_BG,
+  TITLE,
+  tabStyle,
+  titleStyle,
+  t,
+  type UiLang,
+} from './_common/guildWindow';
 
-export type UiLang = 'en' | 'ru';
-
-export type EliteOfferStatic = {
+type OfferText = {
   name: string;
   category: string;
   desc: string;
@@ -16,74 +40,36 @@ export type EliteOfferStatic = {
   preview?: string | null;
 };
 
-export type EliteShopStaticData = {
-  categories?: string[];
-  standard_meta?: Record<string, EliteOfferStatic>;
-};
-
-export type EliteOfferRaw = {
+/** Standard offers carry only their price and stock. Their texts are sent once, as standard_meta. */
+type OfferRow = Partial<OfferText> & {
   id: string;
-  name?: string;
-  category?: string;
-  desc?: string;
-  item_desc?: string;
   cost: number;
   stock: number;
   is_custom?: BooleanLike;
   added_by?: string;
-  preview?: string | null;
 };
 
-export type EliteOffer = {
-  id: string;
-  name: string;
-  category: string;
-  desc: string;
-  item_desc?: string;
-  cost: number;
-  stock: number;
-  is_custom?: BooleanLike;
-  added_by?: string;
-  preview?: string | null;
-};
+type Offer = OfferRow & OfferText;
 
-export type HeldStockItem = {
+type HeldItem = {
   ref: string;
   name: string;
   suggested_price: number;
   refusal: string | null;
 };
 
-export type EliteShopData = {
-  lang?: UiLang;
-  cash: number;
+export type EliteShopStaticData = {
   categories?: string[];
-  standard_meta?: Record<string, EliteOfferStatic>;
-  offers: EliteOfferRaw[];
-  can_manage_custom?: BooleanLike;
-  held_items?: HeldStockItem[];
+  standard_meta?: Record<string, OfferText | undefined>;
 };
 
-// Parchment theme tokens (matches Goldface.tsx & RuneInsurance.tsx)
-const SERIF = '"Lora", Georgia, serif';
-const FONT_SMALL = 'var(--p-font-small)';
-const FONT_BODY = 'var(--p-font-body)';
-const FONT_LEAD = 'var(--p-font-lead)';
-const INK = 'var(--p-ink)';
-const INK_SOFT = 'var(--p-ink-soft)';
-const INK_FAINT = 'var(--p-ink-faint)';
-const PARCHMENT_SHADOW = 'var(--p-bg-shadow)';
-const SEAL_RED = 'var(--p-seal-red)';
-const SEAL_GREEN = 'var(--p-seal-green)';
-const SEAL_AMBER = 'var(--p-seal-amber)';
-const BUTTON_BG = 'var(--p-button-bg)';
-const TITLE = 'var(--p-title)';
-const TITLE_FONT = 'var(--p-title-font)';
-const CARD_BG = 'var(--p-card-bg)';
-const CARD_SHADOW = 'var(--p-card-shadow)';
-const TAB_ACTIVE_BG = 'var(--p-tab-active-bg)';
-
-const ALL_CATEGORY = 'All';
+export type EliteShopData = EliteShopStaticData & {
+  lang?: UiLang;
+  cash: number;
+  offers: OfferRow[];
+  can_manage_custom?: BooleanLike;
+  held_items?: HeldItem[];
+};
 
 const CATEGORY_RU: Record<string, string> = {
   All: 'Все',
@@ -96,110 +82,19 @@ const CATEGORY_RU: Record<string, string> = {
   Custom: 'Особые',
 };
 
-const t = (lang: UiLang, en: string, ru: string) => (lang === 'ru' ? ru : en);
+const categoryLabel = (category: string, lang: UiLang) => t(lang, category, CATEGORY_RU[category] || category);
 
-const categoryLabel = (cat: string, lang: UiLang) =>
-  lang === 'ru' ? CATEGORY_RU[cat] || cat : cat;
+const stripHtml = (raw = '') =>
+  raw
+    .replace(/<\/?br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\u200e/g, '')
+    .trim();
 
-const pageStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100%',
-  padding: '16px 22px 18px 22px',
-  fontFamily: SERIF,
-  color: INK,
-  fontSize: FONT_BODY,
-  lineHeight: 1.45,
-  boxSizing: 'border-box',
-};
-
-const titleStyle: CSSProperties = {
-  textAlign: 'center',
-  fontSize: '21px',
-  fontWeight: 'bold',
-  fontFamily: TITLE_FONT,
-  color: TITLE,
-  margin: '0 0 2px 0',
-  letterSpacing: '0.5px',
-};
-
-const subtitleStyle: CSSProperties = {
-  textAlign: 'center',
-  color: INK_SOFT,
-  fontStyle: 'italic',
-  fontSize: FONT_SMALL,
-  marginBottom: '8px',
-};
-
-const rulerStyle: CSSProperties = {
-  height: '1px',
-  background: `linear-gradient(90deg, transparent 0%, ${INK_FAINT} 18%, ${INK_FAINT} 82%, transparent 100%)`,
-  border: 'none',
-  margin: '6px 0 10px 0',
-  flexShrink: 0,
-};
-
-const ledgerStripStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-  background: CARD_BG,
-  border: `1px solid ${INK_FAINT}`,
-  borderRadius: '2px',
-  padding: '7px 14px',
-  marginBottom: '10px',
-  boxShadow: `1px 1px 4px ${CARD_SHADOW}`,
-  flexShrink: 0,
-};
-
-const tabBarStyle: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: '5px',
-  alignItems: 'center',
-  marginBottom: '10px',
-  flexShrink: 0,
-};
-
-const tabStyle = (active: boolean): CSSProperties => ({
-  fontFamily: SERIF,
-  fontSize: FONT_BODY,
-  padding: '3px 10px',
-  color: active ? INK : INK_SOFT,
-  background: active ? TAB_ACTIVE_BG : 'transparent',
-  border: `1px solid ${active ? INK_SOFT : INK_FAINT}`,
-  borderRadius: '2px',
-  cursor: 'pointer',
-  fontWeight: active ? 'bold' : 'normal',
+const oneLineStyle: CSSProperties = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-});
-
-const splitLayoutStyle: CSSProperties = {
-  display: 'flex',
-  gap: '14px',
-  flex: 1,
-  minHeight: 0,
-};
-
-const listPaneStyle: CSSProperties = {
-  flex: '1 1 56%',
-  minWidth: 0,
-  overflowY: 'auto',
-  paddingRight: '4px',
-  borderRight: `1px solid ${PARCHMENT_SHADOW}`,
-};
-
-const detailPaneStyle: CSSProperties = {
-  flex: '0 0 42%',
-  display: 'flex',
-  flexDirection: 'column',
-  background: CARD_BG,
-  border: `1px solid ${INK_FAINT}`,
-  borderRadius: '2px',
-  padding: '14px 16px',
-  boxShadow: `1px 1px 4px ${CARD_SHADOW}`,
-  overflowY: 'auto',
 };
 
 const itemRowStyle = (selected: boolean, soldOut: boolean): CSSProperties => ({
@@ -209,252 +104,245 @@ const itemRowStyle = (selected: boolean, soldOut: boolean): CSSProperties => ({
   padding: '7px 8px',
   marginBottom: '4px',
   background: selected ? TAB_ACTIVE_BG : 'transparent',
-  border: selected ? `1px solid ${INK_SOFT}` : `1px solid transparent`,
+  border: `1px solid ${selected ? INK_SOFT : 'transparent'}`,
   borderBottom: selected ? `1px solid ${INK_SOFT}` : `1px dashed ${PARCHMENT_SHADOW}`,
   borderRadius: '2px',
   cursor: 'pointer',
   opacity: soldOut ? 0.55 : 1,
-  transition: 'background-color 80ms linear',
 });
 
-const thumbBoxStyle: CSSProperties = {
-  width: '36px',
-  height: '36px',
-  flexShrink: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(0, 0, 0, 0.08)',
-  border: `1px solid ${INK_FAINT}`,
-  borderRadius: '2px',
-};
-
-const previewBoxStyle: CSSProperties = {
-  width: '84px',
-  height: '84px',
-  margin: '0 auto 10px auto',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(0, 0, 0, 0.1)',
-  border: `1px solid ${INK_SOFT}`,
-  borderRadius: '3px',
-  boxShadow: `inset 0 0 8px ${CARD_SHADOW}`,
-};
-
-const inkButtonStyle = (opts: { color?: string; disabled?: boolean; compact?: boolean } = {}): CSSProperties => {
-  const col = opts.color || INK;
-  return {
-    fontFamily: SERIF,
-    fontSize: opts.compact ? FONT_BODY : FONT_LEAD,
-    fontWeight: 'bold',
-    padding: opts.compact ? '3px 10px' : '6px 14px',
-    color: col,
-    background: opts.disabled ? 'transparent' : BUTTON_BG,
-    border: opts.disabled ? `1px dashed ${INK_FAINT}` : `1px solid ${col}`,
-    borderRadius: '2px',
-    cursor: opts.disabled ? 'default' : 'pointer',
-    opacity: opts.disabled ? 0.65 : 1,
-    width: opts.compact ? 'auto' : '100%',
-  };
-};
-
-const badgeStyle = (color: string): CSSProperties => ({
-  display: 'inline-block',
-  fontSize: FONT_SMALL,
-  color,
-  border: `1px solid ${color}`,
-  borderRadius: '2px',
-  padding: '0 6px',
-  lineHeight: 1.4,
-  whiteSpace: 'nowrap',
-});
-
-const stripHtml = (raw?: string): string => {
-  if (!raw) return '';
-  return raw
-    .replace(/<\/?br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/\u200e/g, '')
-    .trim();
-};
-
-export const EliteShopCatalog = (props: {
-  data: EliteShopData;
-  staticData?: EliteShopStaticData;
-  lang?: UiLang;
-  act: (action: string, params?: Record<string, unknown>) => void;
-  cashHint?: string;
-  hideHeader?: boolean;
-}) => {
-  const { data, staticData, act, cashHint, hideHeader } = props;
-  const lang: UiLang = props.lang || (data.lang === 'ru' ? 'ru' : 'en');
-  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY);
-  const [search, setSearch] = useState<string>('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<Pick<
-    EliteOffer,
-    'id' | 'cost'
-  > | null>(null);
-  const [showCustomForm, setShowCustomForm] = useState<boolean>(false);
-  const [customPrice, setCustomPrice] = useState<number>(250);
-  const [customDesc, setCustomDesc] = useState<string>('');
-  const [selectedHeldRef, setSelectedHeldRef] = useState<string | null>(null);
-
-  const canManage = !!data.can_manage_custom;
-  const heldItems = data.held_items || [];
-  const validHeld = heldItems.filter((item) => !item.refusal);
-  const activeHeld =
-    validHeld.find((item) => item.ref === selectedHeldRef) || validHeld[0] || null;
-
-  useEffect(() => {
-    if (activeHeld) {
-      setCustomPrice(activeHeld.suggested_price || 250);
-    }
-  }, [activeHeld?.ref]);
-
-  const rawCategories = staticData?.categories || data.categories || [];
-  const standardMeta = staticData?.standard_meta || data.standard_meta || {};
-
-  const categories = useMemo(
-    () => [ALL_CATEGORY, ...rawCategories],
-    [rawCategories],
+const Preview = (props: { offer: Offer; box: number; picture: number; missing: string; style?: CSSProperties }) => {
+  const { offer, box, picture, missing, style } = props;
+  return (
+    <div
+      style={{
+        width: `${box}px`,
+        height: `${box}px`,
+        flexShrink: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'rgba(0, 0, 0, 0.09)',
+        border: `1px solid ${INK_FAINT}`,
+        borderRadius: '2px',
+        ...style,
+      }}
+    >
+      {offer.preview ? (
+        <img
+          src={offer.preview}
+          alt={offer.name}
+          style={{
+            width: `${picture}px`,
+            height: `${picture}px`,
+            imageRendering: 'pixelated',
+            objectFit: 'contain',
+          }}
+        />
+      ) : (
+        <span style={{ color: INK_FAINT, fontSize: FONT_SMALL }}>{missing}</span>
+      )}
+    </div>
   );
+};
 
-  const mergedOffers: EliteOffer[] = useMemo(() => {
-    return (data.offers || []).map((offer) => {
-      const meta = !offer.is_custom ? standardMeta[offer.id] : undefined;
-      return {
-        id: offer.id,
-        name: offer.name || meta?.name || offer.id,
-        category: offer.category || meta?.category || 'Custom',
-        desc: offer.desc ?? meta?.desc ?? '',
-        item_desc: offer.item_desc ?? meta?.item_desc,
-        cost: offer.cost,
-        stock: offer.stock,
-        is_custom: offer.is_custom,
-        added_by: offer.added_by,
-        preview: offer.preview !== undefined ? offer.preview : meta?.preview,
-      };
-    });
-  }, [data.offers, standardMeta]);
-
-  const filteredOffers = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return mergedOffers.filter((offer) => {
-      if (selectedCategory !== ALL_CATEGORY && offer.category !== selectedCategory) {
-        return false;
-      }
-      if (!query) return true;
-      return (
-        offer.name.toLowerCase().includes(query) ||
-        offer.desc.toLowerCase().includes(query) ||
-        offer.category.toLowerCase().includes(query) ||
-        categoryLabel(offer.category, 'ru').toLowerCase().includes(query)
-      );
-    });
-  }, [mergedOffers, selectedCategory, search]);
-
-  const selectedOffer = useMemo(() => {
-    if (!filteredOffers.length) return null;
-    const found = filteredOffers.find((offer) => offer.id === selectedId);
-    return found || filteredOffers[0];
-  }, [filteredOffers, selectedId]);
+/** Lets officials put a held item up for sale. */
+const StockForm = (props: { held: HeldItem[]; lang: UiLang; act: GuildAct }) => {
+  const { lang, act } = props;
+  const [selectedRef, setSelectedRef] = useState<string | null>(null);
+  const [price, setPrice] = useState(250);
+  const [note, setNote] = useState('');
+  const held = props.held.filter((item) => !item.refusal);
+  const active = held.find((item) => item.ref === selectedRef) || held[0];
 
   useEffect(() => {
-    setConfirmation(null);
-  }, [selectedOffer?.id, selectedOffer?.cost]);
+    if (active) setPrice(active.suggested_price || 250);
+  }, [active?.ref]);
 
-  const cash = data.cash || 0;
-  const confirming =
-    confirmation !== null &&
-    confirmation.id === selectedOffer?.id &&
-    confirmation.cost === selectedOffer.cost;
+  if (!active) {
+    return (
+      <div style={{ ...cardStyle, ...noteStyle, flexShrink: 0 }}>
+        {t(
+          lang,
+          'Hold an eligible item in your hand to add it to Custom Armory stock. (Custom items are not replenished by restock crates.)',
+          'Возьмите подходящий предмет в руку, чтобы выставить его в раздел «Особые». (Такие вещи не пополняются ящиком поставок.)',
+        )}
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...cardStyle, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+      {held.map((item) => (
+        <button
+          key={item.ref}
+          type="button"
+          style={tabStyle(active.ref === item.ref)}
+          onClick={() => setSelectedRef(item.ref)}
+        >
+          {item.name}
+        </button>
+      ))}
+      <span style={{ color: INK_SOFT, fontSize: FONT_SMALL }}>{t(lang, 'Price:', 'Цена:')}</span>
+      <RestrictedInput minValue={10} maxValue={50000} value={price} onChange={setPrice} width="75px" />
+      <Input
+        value={note}
+        onChange={setNote}
+        placeholder={t(lang, 'Optional note...', 'Примечание (необязательно)...')}
+        width="180px"
+      />
+      <InkButton
+        color={SEAL_GREEN}
+        disabled={price < 10}
+        onClick={() => {
+          act('add_custom_offer', { ref: active.ref, cost: price, desc: note });
+          setNote('');
+        }}
+      >
+        {t(lang, 'Add to Custom Stock', 'Выставить на продажу')}
+      </InkButton>
+    </div>
+  );
+};
 
-  const canBuy = (offer: EliteOffer) => offer.stock !== 0 && cash >= offer.cost;
+const OfferDetails = (props: { offer: Offer; cash: number; canManage: boolean; lang: UiLang; act: GuildAct }) => {
+  const { offer, cash, canManage, lang, act } = props;
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => setConfirming(false), [offer.id, offer.cost]);
 
-  const handlePurchase = (offer: EliteOffer) => {
-    if (!canBuy(offer)) return;
+  const missing = offer.cost - cash;
+  const disabled = offer.stock === 0 || missing > 0;
+  const buttonLabel = () => {
+    if (offer.stock === 0) return t(lang, 'Out of Stock', 'Нет в наличии');
+    if (missing > 0) return t(lang, `Hand over ${missing} more amna`, `Нужно ещё ${missing} амнов`);
+    if (confirming) {
+      return t(lang, `Confirm Contribution (${offer.cost} amna)`, `Подтвердить (${offer.cost} амнов)`);
+    }
+    return t(lang, `Acquire for ${offer.cost} amna`, `Приобрести за ${offer.cost} амнов`);
+  };
+  const buy = () => {
     if (offer.cost >= 500 && !confirming) {
-      setConfirmation({ id: offer.id, cost: offer.cost });
+      setConfirming(true);
       return;
     }
-    setConfirmation(null);
+    setConfirming(false);
     act('elite_shop_buy', { id: offer.id, price: offer.cost });
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {!hideHeader && (
-        <>
-          <div style={titleStyle}>
-            {t(lang, 'TREASURY ELITE ARMORY', 'СОКРОВИЩНИЦА КАЗНЫ ГРАДА')}
-          </div>
-          <div style={subtitleStyle}>
-            {t(
-              lang,
-              'Paid in hard coin — 100% flows directly into the City Treasury coffers.',
-              'Оплата звонкой монетой — все средства поступают напрямую в казну града.',
-            )}
-          </div>
-          <div style={rulerStyle} />
-
-          <div style={ledgerStripStyle}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span>
-                <span style={{ color: INK_SOFT }}>
-                  {t(lang, 'Your Coins Loaded:', 'Ваши монеты:')}{' '}
-                </span>
-                <b style={{ color: cash > 0 ? SEAL_GREEN : INK_SOFT, fontSize: FONT_LEAD }}>
-                  {cash} {t(lang, 'amna', 'амнов')}
-                </b>
-              </span>
-              <button
-                type="button"
-                style={inkButtonStyle({ compact: true, disabled: cash <= 0 })}
-                disabled={cash <= 0}
-                onClick={() => act('return_cash')}
-              >
-                {t(lang, 'Return Change', 'Забрать сдачу')}
-              </button>
-            </div>
-            <div style={{ fontSize: FONT_SMALL, color: INK_SOFT, fontStyle: 'italic' }}>
-              {t(lang, '100% goes to the City Treasury', '100% вклада идёт в казну града')}
-            </div>
-          </div>
-        </>
-      )}
-
-      {!!cashHint && (
-        <div
-          style={{
-            fontSize: FONT_SMALL,
-            color: INK_SOFT,
-            fontStyle: 'italic',
-            marginBottom: '6px',
-            flexShrink: 0,
-          }}
-        >
-          {cashHint}
+    <>
+      <Preview
+        offer={offer}
+        box={84}
+        picture={64}
+        missing={t(lang, 'No preview', 'Нет превью')}
+        style={{ margin: '0 auto 10px auto', borderColor: INK_SOFT, boxShadow: `inset 0 0 8px ${CARD_SHADOW}` }}
+      />
+      <div style={{ ...titleStyle, fontSize: '17px', marginBottom: '6px' }}>{offer.name}</div>
+      <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+        <span style={badgeStyle(INK_SOFT)}>{categoryLabel(offer.category, lang)}</span>
+        {!!offer.is_custom && <span style={badgeStyle(INK_SOFT)}>{t(lang, 'Custom Stock', 'Особая позиция')}</span>}
+        {offer.stock === 0 && <span style={badgeStyle(SEAL_RED)}>{t(lang, 'Out of Stock', 'Нет в наличии')}</span>}
+        {offer.stock > 0 && (
+          <span style={badgeStyle(SEAL_AMBER)}>
+            {t(lang, `In Stock: ${offer.stock}`, `В наличии: ${offer.stock}`)}
+          </span>
+        )}
+      </div>
+      <div style={rulerStyle} />
+      {!!offer.desc && <div style={{ marginBottom: '10px', fontWeight: 'bold' }}>{offer.desc}</div>}
+      {!!offer.added_by && (
+        <div style={{ fontSize: FONT_SMALL, color: SEAL_AMBER, marginBottom: '8px' }}>
+          {t(lang, 'Consigned by:', 'Выставлено:')} <b>{offer.added_by}</b>
         </div>
       )}
+      {!!stripHtml(offer.item_desc) && (
+        <div style={{ ...noteStyle, whiteSpace: 'pre-line', marginBottom: '12px' }}>{stripHtml(offer.item_desc)}</div>
+      )}
 
-      {/* Search & Category Tabs */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          marginBottom: '8px',
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ color: INK_SOFT, whiteSpace: 'nowrap' }}>
-          {t(lang, 'Search:', 'Поиск:')}
-        </span>
+      <div style={{ marginTop: 'auto', paddingTop: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            padding: '6px 0',
+            borderTop: `1px dashed ${PARCHMENT_SHADOW}`,
+            marginBottom: '8px',
+          }}
+        >
+          <span style={{ color: INK_SOFT }}>{t(lang, 'Contribution (cash):', 'Вклад (наличными):')}</span>
+          <Amna lang={lang} amount={offer.cost} large />
+        </div>
+        <InkButton
+          color={confirming ? SEAL_AMBER : SEAL_GREEN}
+          disabled={disabled}
+          onClick={buy}
+          style={{ width: '100%', fontSize: FONT_LEAD }}
+        >
+          {buttonLabel()}
+        </InkButton>
+        {confirming && (
+          <div style={{ textAlign: 'center', fontSize: FONT_SMALL, color: SEAL_AMBER, marginTop: '4px' }}>
+            {t(
+              lang,
+              `Click again to confirm spending ${offer.cost} amna in cash.`,
+              `Нажмите ещё раз для подтверждения вклада в ${offer.cost} амнов.`,
+            )}
+          </div>
+        )}
+        {canManage && !!offer.is_custom && (
+          <InkButton
+            color={SEAL_RED}
+            onClick={() => act('remove_custom_offer', { id: offer.id })}
+            style={{ width: '100%', marginTop: '6px' }}
+          >
+            {t(lang, 'Withdraw from Sale (Return to Counter)', 'Снять с продажи (вернуть на стойку)')}
+          </InkButton>
+        )}
+      </div>
+    </>
+  );
+};
+
+/** The Armory's list and details, used by the depot window and by the banker's third tab. */
+export const EliteShopCatalog = (props: {
+  data: EliteShopData;
+  staticData?: EliteShopStaticData;
+  lang: UiLang;
+  act: GuildAct;
+  cashHint: string;
+}) => {
+  const { data, lang, act, cashHint } = props;
+  const { categories = [], standard_meta: texts = {} } = props.staticData || data;
+  const [category, setCategory] = useState('All');
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [stocking, setStocking] = useState(false);
+  const canManage = !!data.can_manage_custom;
+
+  const offers: Offer[] = useMemo(
+    () => data.offers.map((offer) => ({ name: offer.id, category: 'Custom', desc: '', ...texts[offer.id], ...offer })),
+    [data.offers, texts],
+  );
+  const query = search.trim().toLowerCase();
+  const shown = offers.filter(
+    (offer) =>
+      (category === 'All' || offer.category === category) &&
+      [offer.name, offer.desc, offer.category, categoryLabel(offer.category, 'ru')].some((text) =>
+        text.toLowerCase().includes(query),
+      ),
+  );
+  const selected = shown.find((offer) => offer.id === selectedId) || shown[0];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div style={{ ...noteStyle, marginBottom: '6px', flexShrink: 0 }}>{cashHint}</div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', flexShrink: 0 }}>
+        <span style={{ color: INK_SOFT, whiteSpace: 'nowrap' }}>{t(lang, 'Search:', 'Поиск:')}</span>
         <Input
           value={search}
-          onChange={(value: string) => setSearch(value)}
+          onChange={setSearch}
           placeholder={t(
             lang,
             'Filter by name, stat, or effect...',
@@ -468,405 +356,95 @@ export const EliteShopCatalog = (props: {
           </button>
         )}
         <span style={{ marginLeft: 'auto', color: INK_SOFT, fontSize: FONT_SMALL }}>
-          {t(
-            lang,
-            `Showing ${filteredOffers.length} of ${mergedOffers.length}`,
-            `Показано ${filteredOffers.length} из ${mergedOffers.length}`,
-          )}
+          {t(lang, `Showing ${shown.length} of ${offers.length}`, `Показано ${shown.length} из ${offers.length}`)}
         </span>
       </div>
 
-      <div style={tabBarStyle}>
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            style={tabStyle(selectedCategory === cat)}
-            onClick={() => setSelectedCategory(cat)}
-          >
-            {categoryLabel(cat, lang)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '10px', flexShrink: 0 }}>
+        {['All', ...categories].map((name) => (
+          <button key={name} type="button" style={tabStyle(category === name)} onClick={() => setCategory(name)}>
+            {categoryLabel(name, lang)}
           </button>
         ))}
         {canManage && (
-          <button
-            type="button"
-            style={{
-              ...inkButtonStyle({
-                compact: true,
-                color: showCustomForm ? SEAL_AMBER : TITLE,
-              }),
-              marginLeft: 'auto',
-            }}
-            onClick={() => setShowCustomForm((prev) => !prev)}
+          <InkButton
+            color={stocking ? SEAL_AMBER : TITLE}
+            onClick={() => setStocking(!stocking)}
+            style={{ marginLeft: 'auto' }}
           >
-            {showCustomForm
+            {stocking
               ? t(lang, 'Close Custom Stocking', 'Скрыть форму выставления')
               : t(lang, '+ Stock Held Item', '+ Выставить предмет')}
-          </button>
+          </InkButton>
         )}
       </div>
+      {canManage && stocking && <StockForm held={data.held_items || []} lang={lang} act={act} />}
 
-      {/* Official Custom Stock Form (Merchant / Banker / Burgmeister / Councilor) */}
-      {canManage && showCustomForm && (
+      <div style={{ display: 'flex', gap: '14px', flex: 1, minHeight: 0 }}>
         <div
           style={{
-            background: CARD_BG,
-            border: `1px solid ${INK_SOFT}`,
-            borderRadius: '2px',
-            padding: '8px 12px',
-            marginBottom: '10px',
-            boxShadow: `1px 1px 4px ${CARD_SHADOW}`,
-            flexShrink: 0,
+            flex: '1 1 56%',
+            minWidth: 0,
+            overflowY: 'auto',
+            paddingRight: '4px',
+            borderRight: `1px solid ${PARCHMENT_SHADOW}`,
           }}
         >
-          {validHeld.length === 0 ? (
-            <div style={{ fontSize: FONT_SMALL, color: INK_SOFT, fontStyle: 'italic' }}>
-              {t(
-                lang,
-                'Hold an eligible item in your hand to add it to Custom Armory stock. (Custom items are not replenished by restock crates.)',
-                'Возьмите подходящий предмет в руку, чтобы выставить его в раздел «Особые». (Такие вещи не пополняются ящиком поставок.)',
-              )}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {validHeld.map((item) => (
-                  <button
-                    key={item.ref}
-                    type="button"
-                    style={tabStyle(activeHeld?.ref === item.ref)}
-                    onClick={() => setSelectedHeldRef(item.ref)}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-              </div>
-              <span style={{ color: INK_SOFT, fontSize: FONT_SMALL }}>
-                {t(lang, 'Price:', 'Цена:')}
-              </span>
-              <RestrictedInput
-                minValue={10}
-                maxValue={50000}
-                value={customPrice}
-                onChange={(val) => setCustomPrice(val)}
-                width="75px"
-              />
-              <Input
-                value={customDesc}
-                onChange={(val: string) => setCustomDesc(val)}
-                placeholder={t(lang, 'Optional note...', 'Примечание (необязательно)...')}
-                width="180px"
-              />
-              <button
-                type="button"
-                style={inkButtonStyle({
-                  compact: true,
-                  color: SEAL_GREEN,
-                  disabled: !activeHeld || customPrice < 10,
-                })}
-                disabled={!activeHeld || customPrice < 10}
-                onClick={() => {
-                  if (!activeHeld) return;
-                  act('add_custom_offer', {
-                    ref: activeHeld.ref,
-                    cost: customPrice,
-                    desc: customDesc,
-                  });
-                  setCustomDesc('');
-                }}
-              >
-                {t(lang, 'Add to Custom Stock', 'Выставить на продажу')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Main Split View: Catalog List + Item Preview */}
-      <div style={splitLayoutStyle}>
-        <div style={listPaneStyle}>
-          {filteredOffers.length === 0 ? (
-            <div
-              style={{
-                textAlign: 'center',
-                color: INK_SOFT,
-                fontStyle: 'italic',
-                padding: '32px 12px',
-              }}
-            >
+          {!shown.length && (
+            <div style={{ ...noteStyle, textAlign: 'center', padding: '32px 12px' }}>
               {t(lang, 'No wares match your search.', 'Подходящих позиций не найдено.')}
             </div>
-          ) : (
-            filteredOffers.map((offer) => {
-              const isSelected = selectedOffer?.id === offer.id;
-              const soldOut = offer.stock === 0;
-              const affordable = cash >= offer.cost;
-              return (
-                <div
-                  key={offer.id}
-                  style={itemRowStyle(isSelected, soldOut)}
-                  onClick={() => setSelectedId(offer.id)}
-                >
-                  <div style={thumbBoxStyle}>
-                    {offer.preview ? (
-                      <img
-                        src={offer.preview}
-                        alt={offer.name}
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          imageRendering: 'pixelated',
-                          objectFit: 'contain',
-                        }}
-                      />
-                    ) : (
-                      <span style={{ color: INK_FAINT, fontSize: FONT_SMALL }}>?</span>
-                    )}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 'bold',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {offer.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: FONT_SMALL,
-                        color: INK_SOFT,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {offer.desc}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 'bold',
-                        color: soldOut ? SEAL_RED : affordable ? INK : INK_FAINT,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {offer.cost}a
-                    </div>
-                    {offer.stock >= 0 && (
-                      <div
-                        style={{
-                          fontSize: FONT_SMALL,
-                          color: soldOut ? SEAL_RED : SEAL_AMBER,
-                        }}
-                      >
-                        {soldOut
-                          ? t(lang, 'Sold out', 'Распродано')
-                          : t(lang, `${offer.stock} left`, `Ост.: ${offer.stock}`)}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })
           )}
+          {shown.map((offer) => {
+            const soldOut = offer.stock === 0;
+            const priceColor = data.cash >= offer.cost ? INK : INK_FAINT;
+            return (
+              <div
+                key={offer.id}
+                style={itemRowStyle(selected?.id === offer.id, soldOut)}
+                onClick={() => setSelectedId(offer.id)}
+              >
+                <Preview offer={offer} box={36} picture={32} missing="?" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ ...oneLineStyle, fontWeight: 'bold' }}>{offer.name}</div>
+                  <div style={{ ...oneLineStyle, fontSize: FONT_SMALL, color: INK_SOFT }}>{offer.desc}</div>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0, whiteSpace: 'nowrap' }}>
+                  <b style={{ color: soldOut ? SEAL_RED : priceColor }}>{offer.cost}a</b>
+                  {offer.stock >= 0 && (
+                    <div style={{ fontSize: FONT_SMALL, color: soldOut ? SEAL_RED : SEAL_AMBER }}>
+                      {soldOut
+                        ? t(lang, 'Sold out', 'Распродано')
+                        : t(lang, `${offer.stock} left`, `Ост.: ${offer.stock}`)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Right: Inspector / Preview Card */}
-        <div style={detailPaneStyle}>
-          {!selectedOffer ? (
-            <div
-              style={{
-                margin: 'auto',
-                color: INK_SOFT,
-                fontStyle: 'italic',
-                textAlign: 'center',
-              }}
-            >
+        <div
+          style={{
+            ...cardStyle,
+            flex: '0 0 42%',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: '14px 16px',
+            marginBottom: 0,
+            overflowY: 'auto',
+          }}
+        >
+          {selected ? (
+            <OfferDetails offer={selected} cash={data.cash} canManage={canManage} lang={lang} act={act} />
+          ) : (
+            <div style={{ ...noteStyle, margin: 'auto', textAlign: 'center' }}>
               {t(
                 lang,
                 'Select an item from the ledger to inspect it.',
                 'Выберите предмет из списка, чтобы осмотреть его.',
               )}
             </div>
-          ) : (
-            <>
-              <div style={previewBoxStyle}>
-                {selectedOffer.preview ? (
-                  <img
-                    src={selectedOffer.preview}
-                    alt={selectedOffer.name}
-                    style={{
-                      width: '64px',
-                      height: '64px',
-                      imageRendering: 'pixelated',
-                      objectFit: 'contain',
-                    }}
-                  />
-                ) : (
-                  <span style={{ color: INK_FAINT }}>
-                    {t(lang, 'No preview', 'Нет превью')}
-                  </span>
-                )}
-              </div>
-
-              <div
-                style={{
-                  textAlign: 'center',
-                  fontFamily: TITLE_FONT,
-                  fontSize: '17px',
-                  fontWeight: 'bold',
-                  color: TITLE,
-                  marginBottom: '6px',
-                }}
-              >
-                {selectedOffer.name}
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  flexWrap: 'wrap',
-                  marginBottom: '10px',
-                }}
-              >
-                <span style={badgeStyle(INK_SOFT)}>
-                  {categoryLabel(selectedOffer.category, lang)}
-                </span>
-                {!!selectedOffer.is_custom && (
-                  <span style={badgeStyle(INK_SOFT)}>
-                    {t(lang, 'Custom Stock', 'Особая позиция')}
-                  </span>
-                )}
-                {selectedOffer.stock === 0 && (
-                  <span style={badgeStyle(SEAL_RED)}>
-                    {t(lang, 'Out of Stock', 'Нет в наличии')}
-                  </span>
-                )}
-                {selectedOffer.stock > 0 && (
-                  <span style={badgeStyle(SEAL_AMBER)}>
-                    {t(lang, `In Stock: ${selectedOffer.stock}`, `В наличии: ${selectedOffer.stock}`)}
-                  </span>
-                )}
-              </div>
-
-              <div style={rulerStyle} />
-
-              {!!selectedOffer.desc && (
-                <div style={{ marginBottom: '10px', fontWeight: 'bold', color: INK }}>
-                  {selectedOffer.desc}
-                </div>
-              )}
-
-              {!!selectedOffer.added_by && (
-                <div style={{ fontSize: FONT_SMALL, color: SEAL_AMBER, marginBottom: '8px' }}>
-                  {t(lang, 'Consigned by:', 'Выставлено:')} <b>{selectedOffer.added_by}</b>
-                </div>
-              )}
-
-              {!!stripHtml(selectedOffer.item_desc) && (
-                <div
-                  style={{
-                    fontSize: FONT_SMALL,
-                    color: INK_SOFT,
-                    fontStyle: 'italic',
-                    whiteSpace: 'pre-line',
-                    marginBottom: '12px',
-                  }}
-                >
-                  {stripHtml(selectedOffer.item_desc)}
-                </div>
-              )}
-
-              <div style={{ marginTop: 'auto', paddingTop: '10px' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'baseline',
-                    padding: '6px 0',
-                    borderTop: `1px dashed ${PARCHMENT_SHADOW}`,
-                    marginBottom: '8px',
-                  }}
-                >
-                  <span style={{ color: INK_SOFT }}>
-                    {t(lang, 'Contribution (cash):', 'Вклад (наличными):')}
-                  </span>
-                  <b style={{ fontSize: '16px', color: INK }}>
-                    {selectedOffer.cost} {t(lang, 'amna', 'амнов')}
-                  </b>
-                </div>
-
-                <button
-                  type="button"
-                  style={inkButtonStyle({
-                    color: confirming ? SEAL_AMBER : SEAL_GREEN,
-                    disabled: !canBuy(selectedOffer),
-                  })}
-                  disabled={!canBuy(selectedOffer)}
-                  onClick={() => handlePurchase(selectedOffer)}
-                >
-                  {selectedOffer.stock === 0
-                    ? t(lang, 'Out of Stock', 'Нет в наличии')
-                    : cash < selectedOffer.cost
-                      ? t(
-                          lang,
-                          `Hand over ${selectedOffer.cost - cash} more amna`,
-                          `Нужно ещё ${selectedOffer.cost - cash} амнов`,
-                        )
-                      : confirming
-                        ? t(
-                            lang,
-                            `Confirm Contribution (${selectedOffer.cost} amna)`,
-                            `Подтвердить (${selectedOffer.cost} амнов)`,
-                          )
-                        : t(
-                            lang,
-                            `Acquire for ${selectedOffer.cost} amna`,
-                            `Приобрести за ${selectedOffer.cost} амнов`,
-                          )}
-                </button>
-
-                {confirming && (
-                  <div
-                    style={{
-                      textAlign: 'center',
-                      fontSize: FONT_SMALL,
-                      color: SEAL_AMBER,
-                      marginTop: '4px',
-                    }}
-                  >
-                    {t(
-                      lang,
-                      `Click again to confirm spending ${selectedOffer.cost} amna in cash.`,
-                      `Нажмите ещё раз для подтверждения вклада в ${selectedOffer.cost} амнов.`,
-                    )}
-                  </div>
-                )}
-
-                {canManage && !!selectedOffer.is_custom && (
-                  <button
-                    type="button"
-                    style={{
-                      ...inkButtonStyle({ color: SEAL_RED }),
-                      marginTop: '6px',
-                    }}
-                    onClick={() => act('remove_custom_offer', { id: selectedOffer.id })}
-                  >
-                    {t(
-                      lang,
-                      'Withdraw from Sale (Return to Counter)',
-                      'Снять с продажи (вернуть на стойку)',
-                    )}
-                  </button>
-                )}
-              </div>
-            </>
           )}
         </div>
       </div>
@@ -881,6 +459,25 @@ export const EliteShop = () => {
     <Window width={860} height={680} theme="parchment">
       <Window.Content>
         <div style={pageStyle}>
+          <div style={titleStyle}>{t(lang, 'TREASURY ELITE ARMORY', 'СОКРОВИЩНИЦА КАЗНЫ ГРАДА')}</div>
+          <div style={{ ...noteStyle, textAlign: 'center', marginBottom: '8px' }}>
+            {t(
+              lang,
+              'Paid in hard coin — 100% flows directly into the City Treasury coffers.',
+              'Оплата звонкой монетой — все средства поступают напрямую в казну града.',
+            )}
+          </div>
+          <div style={rulerStyle} />
+          <div style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+            <span style={{ color: INK_SOFT }}>{t(lang, 'Your Coins Loaded:', 'Ваши монеты:')}</span>
+            <Amna lang={lang} amount={data.cash} color={data.cash > 0 ? SEAL_GREEN : INK_SOFT} large />
+            <InkButton disabled={data.cash <= 0} onClick={() => act('return_cash')}>
+              {t(lang, 'Return Change', 'Забрать сдачу')}
+            </InkButton>
+            <span style={{ ...noteStyle, marginLeft: 'auto' }}>
+              {t(lang, '100% goes to the City Treasury', '100% вклада идёт в казну града')}
+            </span>
+          </div>
           <EliteShopCatalog
             data={data}
             lang={lang}

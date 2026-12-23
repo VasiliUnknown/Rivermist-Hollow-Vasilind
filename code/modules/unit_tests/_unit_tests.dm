@@ -105,6 +105,7 @@
 #include "faction_supply_packs.dm"
 #include "fire_deaths.dm"
 #include "focus_only_tests.dm"
+#include "guild_shops.dm"
 #include "heeled_shoes.dm"
 #include "holiday_decor.dm"
 #include "horny_hunters.dm"

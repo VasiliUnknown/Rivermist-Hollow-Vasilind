@@ -244,6 +244,7 @@
 /mob/living/simple_animal/silverface_merchant/proc/begin_break(new_duty, mob/commander)
 	if(!can_change_duty(commander))
 		return FALSE
+	return_nearby_cash()
 	cancel_work_action()
 	stop_pathing()
 	unbuckle_from_bed()
@@ -299,8 +300,7 @@
 	if(bed && buckled == bed && bed.loc == loc && !(bed.resistance_flags & ON_FIRE))
 		if(world.time >= next_ambient_time)
 			next_ambient_time = world.time + rand(30 SECONDS, 50 SECONDS)
-			var/idx = rand(1, 3)
-			show_overhead_line(get_dialogue_line("ambient_sleep", idx, "en"), get_dialogue_line("ambient_sleep", idx, "ru"))
+			say_line("ambient_sleep")
 		return
 	if(resting || buckled)
 		unbuckle_from_bed()
@@ -511,7 +511,7 @@
 
 /mob/living/simple_animal/silverface_merchant/proc/queue_path_step(delay)
 	if(isnull(delay))
-		delay = personality ? personality.step_delay : SILVERFACE_STEP_DELAY
+		delay = personality.step_delay
 	move_step_timer = addtimer(CALLBACK(src, PROC_REF(step_along_path), path_generation), delay, TIMER_STOPPABLE)
 
 /mob/living/simple_animal/silverface_merchant/proc/step_along_path(generation)
@@ -769,8 +769,7 @@
 			if(world.time >= next_ambient_time)
 				next_ambient_time = world.time + rand(35 SECONDS, 55 SECONDS)
 				if(waiting)
-					var/idx = rand(1, 3)
-					show_overhead_line(get_dialogue_line("ambient_counter", idx, "en"), get_dialogue_line("ambient_counter", idx, "ru"))
+					say_line("ambient_counter")
 
 		if(SILVERFACE_DUTY_WAITING)
 			tick_await_orders()
@@ -788,8 +787,7 @@
 			tick_break_walk()
 			if(world.time >= next_ambient_time)
 				next_ambient_time = world.time + rand(25 SECONDS, 45 SECONDS)
-				var/idx = rand(1, 4)
-				show_overhead_line(get_dialogue_line("ambient_rest", idx, "en"), get_dialogue_line("ambient_rest", idx, "ru"))
+				say_line("ambient_rest", 4)
 
 /mob/living/simple_animal/silverface_merchant/proc/on_time_of_day_changed(datum/source, phase, previous_phase)
 	SIGNAL_HANDLER

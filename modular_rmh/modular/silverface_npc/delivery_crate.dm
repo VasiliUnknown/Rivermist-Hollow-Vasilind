@@ -1,7 +1,7 @@
 /// Carryable version of the small wooden crate already used on the Rivermist map.
 /obj/item/storage/delivery_crate
-	name = "ящик"
-	desc = "Тяжёлый деревянный ящик для перевозки товаров. Его нужно держать обеими руками."
+	name = "delivery crate"
+	desc = "A heavy wooden crate for hauling goods. It takes both hands to carry."
 	icon = 'modular_rmh/icons/obj/structures/yashiki.dmi'
 	icon_state = "yashik"
 	inhand_x_dimension = 32
@@ -75,7 +75,7 @@
 	not_while_equipped = TRUE
 
 /datum/repeatable_crafting_recipe/crafting/delivery_crate
-	name = "ящик"
+	name = "delivery crate"
 	requirements = list(
 		/obj/item/natural/wood/plank = 4,
 		/obj/item/rope = 1,

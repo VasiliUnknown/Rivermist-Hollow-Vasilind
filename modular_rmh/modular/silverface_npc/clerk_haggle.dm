@@ -12,6 +12,15 @@
 		return 0
 	return rec["mod_pct"] || 0
 
+/mob/living/simple_animal/silverface_merchant/proc/is_adventurer(datum/job/role)
+	return istype(role) && ((role.department_flag & ADVENTURERS) || istype(role, /datum/job/advclass/combat))
+
+/// Haggling together with the clerk's standing discount. Every quote and every sale uses this figure.
+/mob/living/simple_animal/silverface_merchant/proc/get_price_mod_pct(mob/living/carbon/human/customer)
+	. = get_haggle_mod_pct(customer)
+	if(personality.young_adventurer_discount_pct && istype(customer) && customer.age == AGE_ADULT && is_adventurer(customer.mind?.assigned_role))
+		. -= personality.young_adventurer_discount_pct
+
 /mob/living/simple_animal/silverface_merchant/proc/get_gift_bonus(mob/user)
 	if(!user)
 		return 0
@@ -53,22 +62,15 @@
 	var/bonus = 0
 	var/blocked = FALSE
 	var/datum/species/cust_species = customer?.dna?.species
-	if(cust_species)
-		for(var/refused_path in refused_species)
-			if(istype(cust_species, refused_path))
-				blocked = TRUE
-				break
-		if(!blocked)
-			for(var/fav_path in favored_species)
-				if(istype(cust_species, fav_path))
-					bonus += 3
-					break
-			for(var/dis_path in disliked_species)
-				if(istype(cust_species, dis_path))
-					bonus -= 4
-					break
-			if(clerk_species_path && istype(cust_species, clerk_species_path))
-				bonus += 2
+	if(is_type_in_list(cust_species, personality.refused_species))
+		blocked = TRUE
+	else if(cust_species)
+		if(is_type_in_list(cust_species, personality.favored_species))
+			bonus += 3
+		if(is_type_in_list(cust_species, personality.disliked_species))
+			bonus -= 4
+		if(istype(cust_species, personality.species_path))
+			bonus += 2
 
 	if(!blocked)
 		// Opposite gender eases "charm" approach slightly; noble poise helps charm as well
@@ -76,11 +78,13 @@
 			if(customer.gender && gender && customer.gender != gender && (customer.gender == MALE || customer.gender == FEMALE))
 				bonus += 2
 			if(HAS_TRAIT(customer, TRAIT_NOBLE))
-				bonus += (personality && personality.dislikes_nobles) ? -2 : 2
+				bonus += personality.dislikes_nobles ? -2 : 2
+			if(personality.dislikes_drunks && customer.drunkenness > 20)
+				bonus -= 4
 			bonus += get_gift_bonus(customer)
 		// Mathematics skill sharpens "hard_bargain" (+1 per 25 points, up to +4)
 		else if(style == "hard_bargain")
-			var/math_skill = GET_MOB_SKILL_VALUE_OLD(customer, /datum/attribute/skill/labor/mathematics) || 0
+			var/math_skill = GET_MOB_SKILL_VALUE(customer, /datum/attribute/skill/labor/mathematics) || 0
 			bonus += min(4, floor(math_skill / 25))
 
 	return list("blocked" = blocked, "bonus" = bonus)
@@ -112,12 +116,14 @@
 		return list("ok" = FALSE, "error" = "busy")
 	var/key = REF(customer)
 	var/list/rec = customer_haggle[key]
+	if(style == "apologize")
+		return apologize(customer, rec, forced_player_roll, forced_clerk_roll)
 	if(islist(rec) && world.time < rec["cooldown"])
 		set_reaction(customer, "haggle_cooldown", speak_in_world = TRUE)
 		return list("ok" = FALSE, "error" = "cooldown", "mod_pct" = get_haggle_mod_pct(customer))
 
 	var/list/compat = get_haggle_compatibility(customer, style)
-	if(compat["blocked"] && style != "apologize")
+	if(compat["blocked"])
 		set_reaction(customer, "haggle_refused", speak_in_world = TRUE)
 		customer_haggle[key] = list(
 			"mod_pct" = get_haggle_mod_pct(customer),
@@ -136,15 +142,7 @@
 	var/new_mod = cur_mod
 	var/outcome = "fail"
 
-	if(style == "apologize")
-		if(player_total >= (clerk_charisma + max(1, c_roll - 2)))
-			new_mod = 0
-			outcome = "apology_win"
-			set_reaction(customer, "haggle_apology_win", speak_in_world = TRUE)
-		else
-			outcome = "apology_fail"
-			set_reaction(customer, "haggle_apology_fail", speak_in_world = TRUE)
-	else if(style == "hard_bargain")
+	if(style == "hard_bargain")
 		player_total -= 2
 		if(player_total >= clerk_total)
 			new_mod = -20
@@ -185,27 +183,44 @@
 		"clerk_total" = clerk_total,
 	)
 
+/// One attempt per penalty. The bargaining cooldown does not apply, or the penalty would always run out first.
+/mob/living/simple_animal/silverface_merchant/proc/apologize(mob/living/carbon/human/customer, list/rec, forced_player_roll = null, forced_clerk_roll = null)
+	if(get_haggle_mod_pct(customer) <= 0 || rec["apologized"] || !personality.can_apologize)
+		return list("ok" = FALSE, "error" = "nothing_to_forgive", "mod_pct" = get_haggle_mod_pct(customer))
+	rec["apologized"] = TRUE
+	var/list/compat = get_haggle_compatibility(customer, "apologize")
+	var/player_total = GET_MOB_ATTRIBUTE_VALUE(customer, STAT_CHARISMA) + (forced_player_roll || rand(1, 10)) + compat["bonus"]
+	var/clerk_total = clerk_charisma + max(1, (forced_clerk_roll || rand(1, 10)) - 2)
+	var/forgiven = player_total >= clerk_total
+	if(forgiven)
+		rec["mod_pct"] = 0
+	set_reaction(customer, forgiven ? "haggle_apology_win" : "haggle_apology_fail", speak_in_world = TRUE)
+	SStgui.update_uis(src)
+	return list("ok" = TRUE, "outcome" = forgiven ? "apology_win" : "apology_fail", "mod_pct" = rec["mod_pct"], "player_total" = player_total, "clerk_total" = clerk_total)
+
 /mob/living/simple_animal/silverface_merchant/proc/check_radial_menu(mob/customer)
 	if(!ishuman(customer) || IS_DEAD_OR_INCAP(customer) || z != customer.z)
 		return FALSE
-	var/max_range = is_proprietor(customer) ? 4 : 2
+	var/max_range = can_direct(customer) ? 4 : 2
 	return get_dist(src, customer) <= max_range
 
-/// Opens a faction-trader style radial menu (Trade / Haggle / Settings for authorized roles).
+/// Opens a faction-trader style radial menu (Trade / Sell / Haggle, and Settings for those who may give orders).
 /mob/living/simple_animal/silverface_merchant/proc/open_radial_menu(mob/living/carbon/human/customer)
 	if(!istype(customer) || !check_radial_menu(customer))
 		return FALSE
 	if(customer.real_name in GLOB.outlawed_players)
 		set_reaction(customer, "outlaw", speak_in_world = TRUE)
 		return FALSE
-	var/proprietor = is_proprietor(customer)
+	var/director = can_direct(customer)
 	var/on_duty = duty_state == SILVERFACE_DUTY_COUNTER && !trade_in_progress()
-	if(on_duty && !proprietor && !attend_counter(customer))
+	if(on_duty && !director && !attend_counter(customer))
 		return FALSE
-	if(!proprietor && trade_in_progress())
+	if(!director && trade_in_progress())
 		set_reaction(customer, "order_busy", speak_in_world = TRUE)
 		return FALSE
-	if(!on_duty && !proprietor)
+	if(!on_duty && return_customer_cash(customer))
+		return TRUE
+	if(!on_duty && !director)
 		set_reaction(customer, (duty_state == SILVERFACE_DUTY_SLEEPING) ? "sleeping" : "off_duty", speak_in_world = TRUE)
 		return FALSE
 
@@ -221,7 +236,7 @@
 		options[opt_trade] = radial_icons_cache["trade"]
 		options[opt_sell] = radial_icons_cache["sell"]
 		options[opt_haggle] = radial_icons_cache["haggle"]
-	if(proprietor)
+	if(director)
 		options[opt_manage] = radial_icons_cache["manage"]
 	if(!length(options))
 		return FALSE
@@ -236,7 +251,7 @@
 		customer_open_tab[REF(customer)] = "counter"
 		return open_clerk_service(customer)
 	if(choice == opt_sell)
-		INVOKE_ASYNC(src, PROC_REF(start_buyback_order), customer)
+		INVOKE_ASYNC(src, PROC_REF(offer_buyback), customer)
 		return TRUE
 	if(choice == opt_manage)
 		customer_open_tab[REF(customer)] = "manage"
@@ -262,7 +277,7 @@
 	var/list/options = list()
 	options[opt_charm] = radial_icons_cache["charm"]
 	options[opt_hard] = radial_icons_cache["hard_bargain"]
-	if(cur_mod > 0 && (!personality || personality.can_apologize))
+	if(cur_mod > 0 && personality.can_apologize && !customer_haggle[REF(customer)]["apologized"])
 		options[opt_apology] = radial_icons_cache["apologize"]
 
 	var/choice = show_radial_menu(customer, src, options, custom_check = CALLBACK(src, PROC_REF(check_radial_menu), customer), require_near = FALSE, radial_slice_icon = "radial_thaum")

@@ -1,6 +1,7 @@
-// ============================================================================
-// ELITE SHOP: CATALOG, CUSTOM CONSIGNMENT, CASH HELPERS & TREASURY BILLING
-// ============================================================================
+// The Treasury Armory's stock, shared by every banker and depot. Sales are in shop_counter.dm.
+
+/// What the Steward pays to refill every standard shelf. The full stock sells for 68,550.
+#define ELITE_SHOP_RESTOCK_PRICE 50000
 
 GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 
@@ -8,14 +9,6 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 	if(!GLOB.elite_shop_catalog)
 		GLOB.elite_shop_catalog = new /datum/elite_shop_catalog()
 	return GLOB.elite_shop_catalog
-
-/// Safely parses a numeric parameter from TGUI JSON (handles both native numbers and numeric strings).
-/proc/elite_shop_parse_num(raw)
-	if(isnum(raw))
-		return raw
-	if(istext(raw))
-		return text2num(raw)
-	return null
 
 /// TRUE if this player's role may add or withdraw custom items in the Treasury Armory.
 /// Authorized roles: Merchant, Banker, Burgmeister, and Councilman/Councilwoman.
@@ -41,6 +34,8 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 		return "Currency cannot be stocked for sale."
 	if(item.GetComponent(/datum/component/quest_object))
 		return "Contract goods cannot be stocked."
+	if(length(item.contents))
+		return "Empty it first."
 	return null
 
 /datum/elite_shop_offer
@@ -104,6 +99,14 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 /datum/elite_shop_catalog/New()
 	. = ..()
 	build_default_catalog()
+	INVOKE_ASYNC(src, PROC_REF(build_previews))
+
+/// Drawing every picture at once would stall the first customer's visit.
+/datum/elite_shop_catalog/proc/build_previews()
+	for(var/datum/elite_shop_offer/offer as anything in offers.Copy())
+		if(!QDELETED(offer))
+			offer.ensure_preview()
+		CHECK_TICK
 
 /datum/elite_shop_catalog/proc/add_offer(id, name, category, item_path, cost, desc = "", stock = 3, is_custom = FALSE)
 	var/datum/elite_shop_offer/offer = new()
@@ -201,6 +204,13 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 		restocked_units += added
 	return list("entries" = restocked_entries, "units" = restocked_units)
 
+/// Shop price of everything a restock crate would put back.
+/datum/elite_shop_catalog/proc/get_missing_value()
+	. = 0
+	for(var/datum/elite_shop_offer/offer as anything in offers)
+		if(!offer.is_custom && offer.stock >= 0)
+			. += max(0, offer.starting_stock - offer.stock) * offer.cost
+
 /datum/elite_shop_catalog/proc/get_offer(offer_id)
 	for(var/datum/elite_shop_offer/offer as anything in offers)
 		if(offer.id == offer_id)
@@ -228,29 +238,21 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 	add_offer("neck_cha", "Amulet of Presence (+2 CHA)", "Amulets", /obj/item/clothing/neck/elite_amulet/charisma, 450, "Grants +2 Charisma while worn.", stock = 3)
 	add_offer("neck_lck", "Amulet of Fortune (+2 LCK)", "Amulets", /obj/item/clothing/neck/elite_amulet/fortune, 450, "Grants +2 Fortune while worn.", stock = 3)
 
-	// --- High-End Weapons (500 - 1450 amna) ---
+	// --- High-End Weapons (500 - 1250 amna) ---
 	add_offer("wep_knuck_silver", "Silver Knuckles", "Weapons", /obj/item/weapon/knuckles/silver, 500, "Silver-studded knuckles imbued with Nightlurkers Bane.", stock = 2)
 	add_offer("wep_knuck_bsteel", "Blacksteel Knuckles", "Weapons", /obj/item/weapon/knuckles/blacksteel, 650, "Heavy blacksteel knuckles of extreme durability.", stock = 2)
 	add_offer("wep_lrapier", "Lord's Rapier", "Weapons", /obj/item/weapon/sword/rapier/dec/lord, 1000, "Elegant silvered noble rapier.", stock = 2)
 	add_offer("wep_gold_claymore", "Ravoxian Claymore", "Weapons", /obj/item/weapon/sword/long/greatsword/claymore/gold, 1150, "Uncraftable steel-and-gold templar greatsword.", stock = 2)
 	add_offer("wep_decimator", "Decimator", "Weapons", /obj/item/weapon/sword/long/judgement/evil, 1250, "Blackened silver-gripped blade of dread renown.", stock = 2)
-	add_offer("wep_vlord", "The Jaded Fang", "Weapons", /obj/item/weapon/sword/long/vlord, 1300, "Ancestral vampiric blade that drains life on hit.", stock = 2)
-	add_offer("wep_deepduke", "Deep Duke's Staff", "Weapons", /obj/item/weapon/mace/goden/deepduke, 1350, "Heavy seaglass-and-metal bashing staff of immense integrity.", stock = 1)
-	add_offer("wep_dreamaxe", "Otherworldly Axe", "Weapons", /obj/item/weapon/greataxe/dreamscape, 1450, "Cold, heavy greataxe renowned for its supreme parry.", stock = 1)
 
 	// --- High-End Armor ---
 	add_offer("arm_master_leather", "Masterwork Leather Armor", "Armor", /obj/item/clothing/armor/leather/masterwork, 350, "Light masterwork armor with broad crit protection.", stock = 3)
-	add_offer("arm_bsteel_cuirass", "Blacksteel Plate", "Armor", /obj/item/clothing/armor/plate/blkknight, 550, "Medium blacksteel cuirass with shoulder guards.", stock = 2)
-	add_offer("arm_bsteel_modern", "Blacksteel Half-Plate", "Armor", /obj/item/clothing/armor/plate/blacksteel/modern, 600, "Refined blacksteel half-plate with sloped pauldrons.", stock = 2)
 	add_offer("arm_gold_heroic", "Golden Heroic Cuirass", "Armor", /obj/item/clothing/armor/cuirass/ornate/gold/heroic, 650, "Resplendent golden cuirass with tassets.", stock = 2)
 	add_offer("arm_fluted_dec", "Decorated Plate Armor", "Armor", /obj/item/clothing/armor/plate/full/fluted/decorated, 700, "Steel full plate with golden fluting.", stock = 2)
 	add_offer("arm_hussar", "Hussar's Plate Harness", "Armor", /obj/item/clothing/armor/plate/hussar, 750, "Ornate winged cavalry plate harness.", stock = 2)
 	add_offer("arm_inq_duster", "Plated Inquisitorial Duster", "Armor", /obj/item/clothing/armor/medium/scale/inqcoat/armored/heavy, 750, "Heavy longcoat fitted over blessed plate.", stock = 2)
-	add_offer("arm_bsteel_full", "Ancient Blacksteel Full Plate", "Armor", /obj/item/clothing/armor/plate/full/blacksteel, 850, "Full suit of ancient blacksteel plate.", stock = 2)
 	add_offer("arm_samsibsa", "Samsiba-Cheolpan Scale Plate", "Armor", /obj/item/clothing/armor/plate/full/samsibsa, 900, "Kozakuran composite gilded-blacksteel scale plate.", stock = 2)
 	add_offer("arm_dreamwalker", "Dreamwalker Full Plate", "Armor", /obj/item/clothing/armor/plate/full/dreamwalker, 900, "Ornate full plate of the Dreamwalkers.", stock = 2)
-	add_offer("arm_vamp_maille", "Regal Maille", "Armor", /obj/item/clothing/armor/chainmail/iron/vampire, 950, "Crimson silk and enchanted gilt-bronze maille.", stock = 2)
-	add_offer("arm_legate_bsteel", "Legate's Lorica Musculata", "Armor", /obj/item/clothing/armor/plate/full/blacksteel/legate, 950, "Sculpted imperial blacksteel full plate.", stock = 2)
 	add_offer("arm_aonic_ornate", "Aonic Plate Armor", "Armor", /obj/item/clothing/armor/plate/full/fluted/ornate, 1050, "Blessed silver-fluted masterwork full plate.", stock = 2)
 
 	// --- Long-Duration Elixirs (+2 stat for 30 min per 5u sip, 25u vial) ---
@@ -274,137 +276,6 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 	add_offer("scroll_frostbite", "Scroll of Frostbite", "Scrolls", /obj/item/elite_enchant_scroll/frostbite, 1100, "Weapon enchant: applies frost on hit.", stock = 2)
 	add_offer("scroll_lightning", "Scroll of Lightning", "Scrolls", /obj/item/elite_enchant_scroll/lightning, 1300, "Weapon enchant: chain lightning on hit.", stock = 2)
 	add_offer("scroll_vampiric", "Scroll of Vampiric Drain", "Scrolls", /obj/item/elite_enchant_scroll/vampiric, 1500, "Weapon enchant: drains life on hit.", stock = 1)
-
-
-/// Called after opening the UI, which can yield while the customer changes hands.
-/proc/elite_shop_credit_coin(list/accounts, mob/living/carbon/human/customer, obj/item/coin/coin)
-	if(QDELETED(customer) || QDELETED(coin) || !istype(coin) || istype(coin, /obj/item/coin/inqcoin) || !customer.is_holding(coin))
-		return 0
-	var/amount = coin.get_real_price()
-	if(!rmh_city_integer(amount, 1, SHORT_REAL_LIMIT))
-		return 0
-	var/key = REF(customer)
-	if(!rmh_city_integer((accounts[key] || 0) + amount, 1, SHORT_REAL_LIMIT))
-		return 0
-	accounts[key] += amount
-	qdel(coin)
-	return amount
-
-/// Require an exact amount for both the custom deposit button and the deposit-all button.
-/proc/elite_shop_deposit(list/accounts, mob/living/carbon/human/customer, amount)
-	var/key = REF(customer)
-	var/available = accounts[key]
-	if(!isnum(available) || !rmh_city_integer(amount, 1, available))
-		return null
-	var/list/result = SStreasury.generate_money_account(amount, customer)
-	if(!islist(result))
-		return null
-	accounts[key] = available - amount
-	return result
-
-/// Reserve the customer's entire counter balance during delivery. Keep it claimable on failure.
-/proc/elite_shop_refund(list/accounts, mob/customer, turf/destination)
-	var/key = REF(customer)
-	var/amount = accounts[key]
-	accounts -= key
-	if(!isnum(amount) || amount <= 0)
-		return 0
-	if(!rmh_trade_dispense_coins(amount, destination))
-		accounts[key] += amount
-		to_chat(customer, span_warning("Your change could not be delivered. It is still available here."))
-		return 0
-	return amount
-
-/// The interface sends a coin count for a chosen denomination, or a total in amna for mixed change.
-/proc/elite_shop_withdraw(mob/living/carbon/human/customer, amount, denomination, turf/destination)
-	var/static/list/coin_types = list(
-		"ROLDON" = /obj/item/coin/platinum,
-		"DANTER" = /obj/item/coin/gold,
-		"CENTAUR" = /obj/item/coin/electrum,
-		"TARAN" = /obj/item/coin/silver,
-		"FANDAR" = /obj/item/coin/copper,
-	)
-	var/balance = elite_shop_get_balance(customer)
-	if(isnull(balance) || !rmh_city_integer(amount, 1, balance))
-		return 0
-	var/obj/item/coin/coin_type
-	if(!isnull(denomination))
-		if(!istext(denomination) || !(denomination in coin_types))
-			return 0
-		coin_type = coin_types[denomination]
-		amount *= initial(coin_type.sellprice)
-	if(amount > balance || amount > SStreasury.treasury_value)
-		return 0
-
-	// Deliver and settle in one tick. A rejected debit reclaims exactly the new stacks.
-	var/list/coins = rmh_trade_prepare_coins(amount, coin_type)
-	if(!length(coins) || !rmh_trade_deliver_prepared(coins, destination))
-		return 0
-	if(!SStreasury.withdraw_money_account(amount, customer))
-		QDEL_LIST(coins)
-		return 0
-	return amount
-
-/// Returns the buyer's current bank balance, or null if they have no account.
-/proc/elite_shop_get_balance(mob/living/carbon/human/buyer)
-	if(!istype(buyer))
-		return null
-	var/account_key = SStreasury.resolve_bank_account_key(buyer)
-	if(!account_key || !(account_key in SStreasury.bank_accounts))
-		return null
-	return SStreasury.bank_accounts[account_key]
-
-/// Both terminals settle against the buyer's own cash and the exact quote shown by TGUI.
-/proc/elite_shop_purchase_cash(mob/living/carbon/human/buyer, offer_id, expected_cost, list/accounts, turf/place_turf = null)
-	if(!istype(buyer))
-		return list("ok" = FALSE, "error" = "invalid_buyer")
-	if(buyer.real_name in GLOB.outlawed_players)
-		return list("ok" = FALSE, "error" = "outlaw")
-
-	var/datum/elite_shop_catalog/catalog = get_elite_shop_catalog()
-	var/datum/elite_shop_offer/picked = catalog.get_offer(offer_id)
-	if(!picked || !isnum(expected_cost) || picked.cost != expected_cost)
-		return list("ok" = FALSE, "error" = "stale_offer")
-	if(picked.stock == 0)
-		return list("ok" = FALSE, "error" = "out_of_stock")
-	var/key = REF(buyer)
-	var/available = accounts[key]
-	if(!isnum(available) || available < picked.cost)
-		return list("ok" = FALSE, "error" = "insufficient_cash")
-
-	var/turf/drop_turf = place_turf || get_turf(buyer)
-	if(QDELETED(drop_turf) || drop_turf.density)
-		return list("ok" = FALSE, "error" = "delivery_failed")
-	var/bought_name = picked.name
-	var/bought_cost = picked.cost
-	var/is_custom = picked.is_custom
-	var/obj/item/purchased
-	var/delivered = FALSE
-	accounts[key] -= bought_cost
-	if(picked.stock > 0)
-		picked.stock--
-	try
-		if(is_custom)
-			purchased = picked.stored_item
-			delivered = catalog.deliver_custom_item(picked, drop_turf)
-		else if(ispath(picked.item_path, /obj/item))
-			purchased = new picked.item_path(drop_turf)
-			delivered = !QDELETED(purchased) && purchased.loc == drop_turf
-	catch(var/exception/error)
-		stack_trace("Armory delivery failed for [offer_id]: [error]")
-
-	if(!delivered)
-		accounts[key] += bought_cost
-		if(!QDELETED(picked) && picked.stock >= 0)
-			picked.stock++
-		if(!is_custom && !QDELETED(purchased))
-			qdel(purchased)
-		return list("ok" = FALSE, "error" = "delivery_failed")
-
-	SStreasury.give_money_treasury(bought_cost, "Treasury Elite Armory[is_custom ? " (Custom)" : ""]: [bought_name]")
-	if(!place_turf)
-		buyer.put_in_hands(purchased)
-	return list("ok" = TRUE, "item" = purchased, "name" = bought_name, "cost" = bought_cost)
 
 /// Static TGUI payload for Elite Shop: categories + immutable descriptions & base64 previews for standard items.
 /// Sent once per UI open via ui_static_data() so ui_data() does not re-transmit 55 base64 PNGs every tick.
