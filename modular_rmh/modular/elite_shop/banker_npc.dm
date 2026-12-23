@@ -10,7 +10,6 @@
 	health = 1000
 	status_flags = GODMODE
 	damage_coeff = list(BRUTE = 0, BURN = 0, TOX = 0, CLONE = 0, STAMINA = 0, OXY = 0)
-	anchored = TRUE
 	density = TRUE
 	move_resist = INFINITY
 	mob_biotypes = MOB_ORGANIC | MOB_HUMANOID
@@ -45,7 +44,6 @@
 /mob/living/simple_animal/town_banker/Initialize(mapload)
 	. = ..()
 	status_flags |= GODMODE
-	anchored = TRUE
 	if(!personality_type)
 		personality_type = pick(/datum/banker_personality/brigitta, /datum/banker_personality/dave)
 	personality = new personality_type()

@@ -526,7 +526,7 @@
 		return FALSE
 	if(istype(I, /obj/item/reagent_containers/food/snacks))
 		return TRUE
-	var/low = lowertext(I.name)
+	var/low = LOWER_TEXT(I.name)
 	return findtext(low, "rose") || findtext(low, "flower") || findtext(low, "роза") || findtext(low, "цвет")
 
 

@@ -62,7 +62,6 @@ GLOBAL_LIST_EMPTY(silverface_merchants)
 	health = 1000
 	status_flags = GODMODE
 	damage_coeff = list(BRUTE = 0, BURN = 0, TOX = 0, CLONE = 0, STAMINA = 0, OXY = 0)
-	anchored = TRUE
 	density = TRUE
 	move_resist = INFINITY
 	mob_biotypes = MOB_ORGANIC | MOB_HUMANOID
@@ -552,8 +551,6 @@ GLOBAL_LIST_EMPTY(silverface_merchants)
 	. = ..()
 	GLOB.silverface_merchants += src
 	status_flags |= GODMODE
-	anchored = FALSE
-	move_resist = INFINITY
 	enabled_cats = all_public_cats.Copy()
 	counter_turf = get_turf(src)
 	counter_dir = dir
