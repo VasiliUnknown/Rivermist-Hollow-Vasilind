@@ -19,23 +19,12 @@
 	. = ..()
 
 /obj/item/organ/genitals/penis/get_render_key_state()
-	. = "[get_shown_organ_size()]-[erect_state]-[sheath_type]"
-	var/extra_pixels = get_massive_sprite_growth()
-	if(extra_pixels)
-		. += "-massive-[extra_pixels]"
-
-/// Three equal length bands. These frame sizes make the plain sprite 3x8, 4x8 and 4x9.
-/obj/item/organ/genitals/penis/proc/get_massive_sprite_growth()
-	if((sheath_type != SHEATH_TYPE_NONE && erect_state != ERECT_STATE_HARD) || !is_massive_pintle())
-		return 0
-	var/chosen_length = get_chosen_length_cm()
-	if(chosen_length < 62)
-		return 3
-	if(chosen_length < 69)
-		return 4
-	return 6
+	return "[get_shown_organ_size()]-[erect_state]-[sheath_type]"
 
 /obj/item/organ/genitals/penis/Insert(mob/living/M, special, drop_if_replaced, new_zone = null)
+	// The parent draws the body before returning from Insert.
+	if(M && M != owner)
+		sync_massive_pintle_size(M)
 	. = ..()
 	if(!.)
 		return FALSE
@@ -47,6 +36,8 @@
 
 /obj/item/organ/genitals/penis/Remove(mob/living/M, special, drop_if_replaced)
 	. = ..()
+	if(!owner)
+		sync_massive_pintle_size()
 	UnregisterSignal(M, COMSIG_SEX_AROUSAL_CHANGED)
 	UnregisterSignal(M, COMSIG_SET_ERECT_STATE)
 	if(penis_type in list(PENIS_TYPE_KNOTTED, PENIS_TYPE_TAPERED_DOUBLE_KNOTTED, PENIS_TYPE_BARBED_KNOTTED))

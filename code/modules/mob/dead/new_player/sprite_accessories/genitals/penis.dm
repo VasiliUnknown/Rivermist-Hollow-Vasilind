@@ -1,8 +1,8 @@
 #define TAUR_PENIS_ICON 'modular_rmh/icons/mob/sprite_accessory/genitals/taur_penis_onmob.dmi'
-#define PINTLE_SPRITE_BOTTOM_PADDING 3
+#define PINTLE_ICON 'modular_rmh/icons/mob/sprite_accessory/genitals/pintle.dmi'
 
 /datum/sprite_accessory/genitals/penis
-	icon = 'modular_rmh/icons/mob/sprite_accessory/genitals/pintle.dmi'
+	icon = PINTLE_ICON
 	color_keys = 2
 	color_key_names = list("Member", "Skin")
 	relevant_layers = list(BODY_BEHIND_LAYER, BODY_ADJ_MID_LAYER)
@@ -19,56 +19,21 @@
 
 	var/taur_icon_state = get_taur_icon_state(organ, owner)
 	if(!taur_icon_state)
-		. = ..()
-	else
-		if(!is_visible(organ, bodypart, owner))
-			return
-		. = list(build_taur_penis_appearance(taur_icon_state, color_string, owner))
-		adjust_appearance_list(., organ, bodypart, owner)
-		shift_for_taur(.)
+		return ..()
+	if(!is_visible(organ, bodypart, owner))
+		return
 
+	var/list/appearance_list = list(build_taur_penis_appearance(taur_icon_state, color_string, owner))
+	adjust_appearance_list(appearance_list, organ, bodypart, owner)
+	shift_for_taur(appearance_list)
+	return appearance_list
+
+/// Species with a separate sheet use the shared states for the special sizes.
+/datum/sprite_accessory/genitals/penis/get_icon(obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	var/obj/item/organ/genitals/penis/penis = organ
-	if(length(.) && istype(penis))
-		var/growth = penis.get_massive_sprite_growth()
-		if(growth)
-			scale_massive_pintle(., growth, color_string, taur_icon_state)
-
-/// Scale the coloured layers around their attachment points, which differ by facing.
-/datum/sprite_accessory/genitals/penis/proc/scale_massive_pintle(list/parts, growth, color_string, taur_icon_state)
-	color_string = sanitize_color_string(color_string)
-	for(var/mutable_appearance/part as anything in parts)
-		var/key = "[type]-massive-[taur_icon_state || part.icon_state]-[color_string]-[growth]"
-		var/cached_icon = accessory_icon_cache[key]
-		if(!cached_icon)
-			var/icon/result = new
-			for(var/facing in GLOB.cardinals)
-				var/icon/frame = icon(part.icon, part.icon_state || "", facing)
-				var/width = frame.Width()
-				var/height = frame.Height()
-				// Centre the attachment in a 32x32 square before scaling. Taur frames are 64x32.
-				var/offset_x = (width - height) / 2
-				var/offset_y = -5
-				switch(facing)
-					if(EAST)
-						offset_x = taur_icon_state ? -1 : 2
-					if(WEST)
-						offset_x = taur_icon_state ? 32 : -3
-				if(taur_icon_state && facing != SOUTH)
-					offset_y = facing == NORTH ? -9 : -8
-				frame.Crop(1 + offset_x, 1 + offset_y, height + offset_x, height + offset_y)
-				frame.Scale(height + growth, height + growth)
-				var/dx = round(growth / 2, 1) - offset_x
-				var/dy = round(growth / 2) - offset_y
-				frame.Crop(1 + dx, 1 + dy - PINTLE_SPRITE_BOTTOM_PADDING, width + dx, height + dy)
-				result.Insert(frame, dir = facing)
-			// Resolve the inserted frames before fcopy_rsc caches the new icon.
-			result.GetPixel(1, 1)
-			cached_icon = store_accessory_icon(key, result)
-		part.icon = cached_icon
-		part.icon_state = ""
-		part.pixel_y -= PINTLE_SPRITE_BOTTOM_PADDING
-		if(length(part.overlays))
-			part.overlays = list(emissive_blocker(cached_icon))
+	if(icon != PINTLE_ICON && istype(penis) && penis.get_shown_organ_size() >= MASSIVE_PENIS_SIZE)
+		return PINTLE_ICON
+	return ..()
 
 /datum/sprite_accessory/genitals/penis/adjust_appearance_list(list/appearance_list, obj/item/organ/organ, obj/item/bodypart/bodypart, mob/living/carbon/owner)
 	gender_genitals_adjust(appearance_list, organ, bodypart, owner, OFFSET_PENIS)
@@ -87,10 +52,13 @@
 					return "slit_1"
 				else
 					return "slit_2"
-	if(penis.erect_state == ERECT_STATE_HARD)
-		return "[icon_state]_[penis.get_shown_organ_size()]_erect"
-	else
-		return "[icon_state]_[penis.get_shown_organ_size()]"
+	var/size = penis.get_shown_organ_size()
+	var/erect = penis.erect_state == ERECT_STATE_HARD
+	var/shape = icon_state
+	// Size four shares one drawing. The old, larger set has individual resting poses.
+	if(size == MASSIVE_PENIS_SIZE || (size == GIANT_PENIS_SIZE && (erect || icon != PINTLE_ICON)))
+		shape = "human"
+	return "[shape]_[size][erect ? "_erect" : ""]"
 
 /datum/sprite_accessory/genitals/penis/proc/get_taur_icon_state(obj/item/organ/organ, mob/living/carbon/owner)
 	if(!is_taur_owner(owner) || !istype(organ, /obj/item/organ/genitals/penis))
@@ -104,12 +72,15 @@
 			if(SHEATH_TYPE_SLIT)
 				return "m_penis_slit_1_BEHIND"
 
-	var/taur_shape = get_taur_shape_name()
+	var/size = penis.get_shown_organ_size()
+	var/taur_shape = size == MASSIVE_PENIS_SIZE ? "plain" : get_taur_shape_name()
+	if(!taur_shape && size == GIANT_PENIS_SIZE)
+		taur_shape = "tapered"
 	if(!taur_shape)
 		return null
 
 	var/arousal_state = (penis.erect_state == ERECT_STATE_HARD) ? 1 : 0
-	return "m_penis_[taur_shape]_[penis.get_shown_organ_size()]_[arousal_state]_BEHIND"
+	return "m_penis_[taur_shape]_[size]_[arousal_state]_BEHIND"
 
 /datum/sprite_accessory/genitals/penis/proc/get_taur_shape_name()
 	switch(icon_state)
@@ -215,4 +186,4 @@
 	default_colors = list("C52828", "C52828")
 
 #undef TAUR_PENIS_ICON
-#undef PINTLE_SPRITE_BOTTOM_PADDING
+#undef PINTLE_ICON

@@ -124,8 +124,6 @@
 
 /// Sprite size bucket as shown now; a shrunken form can drop it to a smaller bucket.
 /obj/item/organ/genitals/penis/proc/get_shown_organ_size()
-	if(has_massive_pintle_quirk())
-		return get_penis_visual_size(get_length_cm())
 	if(get_owner_size_scale() >= 1)
 		return organ_size
 	return min(organ_size, get_penis_visual_size(get_length_cm()))
@@ -147,12 +145,18 @@
 			return 9
 		if(MAX_PENIS_SIZE)
 			return 22
+		if(MASSIVE_PENIS_SIZE)
+			return PENIS_LENGTH_MASSIVE_MIN
+		if(GIANT_PENIS_SIZE)
+			return PENIS_LENGTH_MASSIVE_MAX
 	return PENIS_LENGTH_DEFAULT
 
 /// Visual size bucket for a length in centimetres.
 /proc/get_penis_visual_size(length)
 	if(length <= PENIS_VISUAL_SMALL_MAX)
 		return MIN_PENIS_SIZE
+	if(length >= PENIS_LENGTH_MASSIVE_MIN)
+		return MASSIVE_PENIS_SIZE
 	if(length >= PENIS_VISUAL_LARGE_MIN)
 		return MAX_PENIS_SIZE
 	return DEFAULT_PENIS_SIZE

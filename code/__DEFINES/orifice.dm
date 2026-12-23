@@ -115,7 +115,9 @@
 
 #define PENIS_LENGTH_MIN 5
 #define PENIS_LENGTH_MAX 40
-/// Special sizes keep the existing three sprite buckets.
+/// Special organ sizes are separate from the ordinary character creation range.
+#define MASSIVE_PENIS_SIZE 4
+#define GIANT_PENIS_SIZE 5
 #define PENIS_TINY_BELOW_CM 10
 #define PENIS_LENGTH_MASSIVE_MIN 55
 #define PENIS_LENGTH_MASSIVE_MAX 75

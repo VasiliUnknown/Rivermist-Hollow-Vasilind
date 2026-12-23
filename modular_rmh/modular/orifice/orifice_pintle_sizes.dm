@@ -23,8 +23,22 @@
 		return null
 	return normalize_massive_pintle_length(get_quirk_extra_customization(/datum/quirk/neutral/massive_pintle, "length_cm"))
 
-/obj/item/organ/genitals/penis/proc/has_massive_pintle_quirk()
-	return owner && !is_false_organ() && HAS_TRAIT(owner, TRAIT_MASSIVE_PINTLE)
+/obj/item/organ/genitals/penis
+	/// Keep the original size with the organ so a transplant or quirk removal restores it.
+	var/tmp/size_before_massive
+
+/obj/item/organ/genitals/penis/proc/has_massive_pintle_quirk(mob/living/wearer = owner)
+	return wearer && !is_false_organ() && HAS_TRAIT(wearer, TRAIT_MASSIVE_PINTLE)
+
+/obj/item/organ/genitals/penis/proc/sync_massive_pintle_size(mob/living/wearer = owner)
+	if(has_massive_pintle_quirk(wearer))
+		if(organ_size < MASSIVE_PENIS_SIZE)
+			size_before_massive = organ_size
+			organ_size = MASSIVE_PENIS_SIZE
+	else if(!isnull(size_before_massive))
+		if(organ_size == MASSIVE_PENIS_SIZE)
+			organ_size = size_before_massive
+		size_before_massive = null
 
 /obj/item/organ/genitals/penis/proc/is_tiny_pintle()
 	return !is_false_organ() && get_length_cm() < PENIS_TINY_BELOW_CM
@@ -60,15 +74,19 @@
 
 /datum/quirk/neutral/massive_pintle/on_spawn()
 	. = ..()
-	if(ishuman(owner))
-		var/mob/living/carbon/human/wearer = owner
-		// add_quirk registers the selected length after this constructor returns.
-		addtimer(CALLBACK(wearer, TYPE_PROC_REF(/mob/living/carbon/human, update_body_parts), TRUE), 0)
+	update_organ_size()
 
 /datum/quirk/neutral/massive_pintle/on_remove()
 	. = ..()
-	if(!QDELETED(owner) && ishuman(owner))
-		var/mob/living/carbon/human/wearer = owner
+	update_organ_size()
+
+/datum/quirk/neutral/massive_pintle/proc/update_organ_size()
+	if(QDELETED(owner) || !ishuman(owner))
+		return
+	var/mob/living/carbon/human/wearer = owner
+	var/obj/item/organ/genitals/penis/pintle = get_real_organ(wearer, ORGAN_SLOT_PENIS)
+	if(pintle)
+		pintle.sync_massive_pintle_size()
 		wearer.update_body_parts(TRUE)
 
 /datum/quirk/neutral/massive_pintle/on_life(mob/living/user)
