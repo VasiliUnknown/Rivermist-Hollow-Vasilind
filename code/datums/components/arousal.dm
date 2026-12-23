@@ -396,6 +396,9 @@
 	arousal_amt *= get_force_pleasure_multiplier(applied_force, giving)
 	orgasm_prog_amt *= get_force_orgasm_multiplier(applied_force, giving)
 	pain_amt = get_scaled_pain(pain_amt, applied_force, applied_speed)
+	var/massive_fit = s_action?.get_massive_pintle_receiver() == user
+	if(massive_fit)
+		pain_amt = user.get_massive_pintle_pain(pain_amt, s_action.orifice_ref?.resolve())
 
 	if(user.stat == DEAD)
 		arousal_amt = 0
@@ -486,8 +489,10 @@
 
 	damage_from_pain(pain_amt)
 	try_ejaculate(s_action, action_initiator, action_target, giving, action_performer)
-	try_do_moan(arousal_amt, pain_amt, applied_force, giving)
-	try_do_pain_effect(pain_amt, giving, applied_force, action_target)
+	var/quiet_pain = massive_fit && user.has_quirk(/datum/quirk/neutral/large_sized)
+	try_do_moan(arousal_amt, quiet_pain ? 0 : pain_amt, applied_force, giving)
+	if(!quiet_pain)
+		try_do_pain_effect(pain_amt, giving, applied_force, massive_fit ? null : action_target)
 
 	is_edged = FALSE
 

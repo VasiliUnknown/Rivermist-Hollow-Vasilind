@@ -62,7 +62,8 @@
 /obj/item/organ/genitals/filling_organ/get_body_storage_width_feedback(obj/item/incoming_item, target_layer, force)
 	if(!orifice_type || target_layer != STORAGE_LAYER_INNER || !incoming_item)
 		return INSERT_FEEDBACK_OK
-	return get_orifice().check_width(incoming_item.get_pass_through_girth(), force)
+	var/obj/item/penis_fake/standin = incoming_item
+	return get_orifice().check_width(incoming_item.get_pass_through_girth(), force, istype(standin) && standin.instant_stretch)
 
 // ---- Item girths ----
 
@@ -81,6 +82,11 @@
 /obj/item/penis_fake
 	/// Girth copied from the real penis; zero falls back to the size bucket.
 	var/penis_girth = 0
+	/// Only an active Massive Pintle action skips the initial gradual stretch.
+	var/instant_stretch = FALSE
+
+/obj/item/penis_fake/on_penetration_standin_created(datum/sex_action/action)
+	instant_stretch = action.is_orifice_penetration() && !!action.get_massive_pintle_receiver()
 
 /obj/item/penis_fake/get_insert_girth()
 	if(penis_girth > 0)
@@ -526,7 +532,7 @@
 // ---- Width check for storage insertions ----
 
 /// Width axis of an insertion; OK when the opening can take [girth].
-/datum/orifice/proc/check_width(girth, force = FALSE)
+/datum/orifice/proc/check_width(girth, force = FALSE, instant_stretch = FALSE)
 	if(girth <= 0)
 		return INSERT_FEEDBACK_OK
 	var/mob/living/owner = get_owner()
@@ -537,7 +543,8 @@
 		if(force && lube >= LUBE_FORCE_SUBSTITUTE_LEVEL && owner?.has_erp_pref(/datum/erp_preference/boolean/rough_stretching))
 			return INSERT_FEEDBACK_OK_FORCE
 		return INSERT_FEEDBACK_STUFFED
-	if(girth > get_comfort_girth())
+	// A stand-in still has to pass the soreness, maximum girth and storage checks.
+	if(!instant_stretch && girth > get_comfort_girth())
 		if(force || lube >= LUBE_FORCE_SUBSTITUTE_LEVEL || get_current_girth() >= girth * ORIFICE_OPEN_ENOUGH_RATIO)
 			return INSERT_FEEDBACK_OK_FORCE
 		return INSERT_FEEDBACK_TRY_FORCE
@@ -576,8 +583,12 @@
 	entry.girth = girth
 	penetrations += entry
 	transfer_penetrator_lube(action, penetrator)
-	warn_dryness(penetrator, girth)
-	stretch_toward(get_combined_girth(), action.force, ORIFICE_ENTRY_SHARE)
+	var/mob/living/receiver = action.get_massive_pintle_receiver()
+	if(receiver && receiver == get_owner())
+		stretch_for_massive_pintle(receiver)
+	else
+		warn_dryness(penetrator, girth)
+		stretch_toward(get_combined_girth(), action.force, ORIFICE_ENTRY_SHARE)
 	// Forced in past the maximum, the ring gives way at once.
 	if(girth > get_max_girth())
 		add_gape_strain(ORIFICE_GAPE_STRAIN_MAX)
