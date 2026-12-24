@@ -228,7 +228,7 @@
 	record_shift_sale(order["seller_name"], "Goods bought for the shop", -payout)
 	if(!QDELETED(src))
 		set_reaction(seller, "buyback_done", speak_in_world = TRUE)
-		playsound(src, 'sound/misc/coininsert.ogg', 100, FALSE, -1)
+		acknowledge_payment()
 	end_stockroom_trip()
 	return TRUE
 

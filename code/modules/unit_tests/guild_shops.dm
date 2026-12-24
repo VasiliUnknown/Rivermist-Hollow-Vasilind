@@ -202,12 +202,46 @@
 	TEST_ASSERT(crate.try_auto_deliver(), "Bare shelves must take the crate at once.")
 	TEST_ASSERT_EQUAL(sold.stock, sold.starting_stock, "The crate must refill the shelves.")
 
+/// The set is a single purchase, even if there's enough cash for two.
+/datum/unit_test/guild_clerk/knight_kit/Run()
+	var/turf/spot = run_loc_floor_bottom_left
+	customer = make_customer(spot)
+	var/obj/structure/fake_machine/elite_vault_depot/depot = allocate(/obj/structure/fake_machine/elite_vault_depot, get_step(spot, NORTH))
+	var/datum/elite_shop_catalog/catalog = get_elite_shop_catalog()
+	var/datum/elite_shop_offer/kit = catalog.get_offer("arm_knight_kit")
+	TEST_ASSERT_EQUAL(kit.starting_stock, 1, "One set per shipment.")
+	depot.counter.customer_cash[REF(customer)] = 7000
+	TEST_ASSERT_NULL(depot.counter.try_buy(customer, kit.id, 3500), "Could not buy a knight's kit.")
+	TEST_ASSERT_EQUAL(depot.counter.try_buy(customer, kit.id, 3500), "out_of_stock", "The same set sold twice.")
+	TEST_ASSERT_EQUAL(depot.counter.get_cash(customer), 3500, "The set must only cost 3500 amna.")
+	depot.counter.customer_cash.Cut()
+	catalog.restock_standard_offers()
+	TEST_ASSERT_EQUAL(kit.stock, 1, "Restock must replace one set.")
+	var/obj/item/knight_kit/box = locate() in customer
+	TEST_ASSERT_NOTNULL(box, "Missing sealed kit.")
+	box.attack_self(customer)
+	TEST_ASSERT(QDELETED(box), "Unpacking must consume the seal.")
+	var/list/parts = list(
+		/obj/item/clothing/head/helmet/visored/sallet/burgeonet,
+		/obj/item/clothing/armor/plate/full/legacy,
+		/obj/item/clothing/wrists/bracers/armharness,
+		/obj/item/clothing/gloves/plate,
+		/obj/item/clothing/pants/trou/leather/splint/poleyns,
+	)
+	for(var/obj/item/clothing/piece in spot)
+		TEST_ASSERT(piece.type in parts, "Unexpected or duplicate kit item [piece.type].")
+		parts -= piece.type
+		qdel(piece)
+	TEST_ASSERT_EQUAL(length(parts), 0, "Missing kit pieces.")
+
 /// Every guild NPC has a name and a full set of lines in both languages.
 /datum/unit_test/guild_npc_texts/Run()
 	var/list/files = list("clerk")
 	for(var/datum/guild_persona/path as anything in subtypesof(/datum/clerk_personality) + subtypesof(/datum/banker_personality))
 		var/datum/guild_persona/persona = new path()
 		files += persona.id
+		TEST_ASSERT(persona.coin_voice && persona.approval_voice && persona.refusal_voice, "[persona.id] lacks transaction sounds.")
+		TEST_ASSERT(length(persona.idle_voices), "[persona.id] lacks idle sounds.")
 		for(var/lang in list("en", "ru"))
 			for(var/key in list("name", "title", "desc"))
 				TEST_ASSERT(length(persona.get_text(key, lang)), "[persona.id] has no [lang] [key].")
