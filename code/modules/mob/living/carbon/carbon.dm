@@ -338,6 +338,12 @@
 	var/breakoutextra = 30 SECONDS
 
 /mob/living/carbon/resist_buckle()
+	if(isliving(buckled))
+		var/mob/living/mount = buckled
+		if(mount.lower_passenger == src)
+			var/datum/component/mount_tether/tether = mount.GetComponent(/datum/component/mount_tether)
+			if(tether)
+				return tether.struggle()
 	if(HAS_TRAIT(src, TRAIT_RESTRAINED))
 		changeNext_move(CLICK_CD_BREAKOUT)
 		last_special = world.time + CLICK_CD_BREAKOUT

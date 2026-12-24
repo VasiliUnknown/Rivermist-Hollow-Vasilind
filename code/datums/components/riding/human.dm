@@ -91,6 +91,17 @@
 
 /datum/component/riding/creature/human/get_rider_offsets_and_layers(pass_index, mob/offsetter)
 	var/mob/living/carbon/human/seat = parent
+	if(carry_in_front)
+		return list(
+			TEXT_NORTH = list(0, 6, OBJ_LAYER),
+			TEXT_SOUTH = list(0, 3, ABOVE_MOB_LAYER),
+			TEXT_EAST = list(8, 4, ABOVE_MOB_LAYER),
+			TEXT_WEST = list(-8, 4, ABOVE_MOB_LAYER),
+		)
+	if(seat.supports_mount_seats() && !seat.buckle_lying)
+		var/obj/item/bodypart/taur/body = seat.get_taur_tail()
+		if(body)
+			return body.seat_offsets()
 	if(can_be_driven && HAS_TRAIT(seat, TRAIT_PONYGIRL_RIDEABLE))
 		return list(
 			TEXT_NORTH = list(0, 6, ABOVE_MOB_LAYER),

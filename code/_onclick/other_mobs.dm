@@ -117,6 +117,13 @@
 	if(!ishuman(user) || user == src)
 		return
 
+	if(!user.get_active_held_item() && user.zone_selected == BODY_ZONE_CHEST)
+		var/mob/living/partner = user
+		if(toggle_front_carry(partner, partner) || partner.toggle_front_carry(src, partner))
+			return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+		if(try_remove_taur_gear(partner))
+			return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+
 	if(istype(user.rmb_intent, /datum/rmb_intent/weak))
 		var/zones = list(
 			BODY_ZONE_PRECISE_NECK,

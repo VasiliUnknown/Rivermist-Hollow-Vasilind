@@ -557,6 +557,7 @@
 			log_combat(src, M, "tried grabbing", addition="passive grab")
 			stop_pulling()
 			return
+		var/obj/item/grabbing/new_grab
 		log_combat(src, M, "grabbed", addition="passive grab")
 		playsound(src, 'sound/combat/shove.ogg', 50, TRUE, -1)
 		if(iscarbon(M))
@@ -577,9 +578,10 @@
 			O.icon_state = zone_selected
 			put_in_hands(O)
 			O.update_hands(src)
+			new_grab = O
 			if(state > GRAB_PASSIVE || (HAS_TRAIT(src, TRAIT_STRONG_GRABBER) && cmode) || item_override)
 				suppress_message = TRUE
-				C.grippedby(src)
+				C.grippedby(src, show_balloon = FALSE)
 			if(!suppress_message)
 				send_pull_message(M)
 		else
@@ -593,13 +595,17 @@
 				O.sublimb_grabbed = M.simple_limb_hit(zone_selected)
 			put_in_hands(O)
 			O.update_hands(src)
+			new_grab = O
 			if(state > GRAB_PASSIVE || (HAS_TRAIT(src, TRAIT_STRONG_GRABBER) && cmode) || item_override)
 				suppress_message = TRUE
-				M.grippedby(src)
+				M.grippedby(src, show_balloon = FALSE)
 			if(!suppress_message)
 				send_pull_message(M)
 		update_pull_movespeed()
 		set_pull_offsets(M, max(state, grab_state))
+		notify_grab_established(M, max(state, grab_state))
+		if(!QDELETED(new_grab) && pulling == M && M.pulledby == src)
+			new_grab.show_grab_balloon()
 	else
 		if(!suppress_message)
 			var/sound_to_play = 'sound/combat/shove.ogg'
@@ -665,7 +671,15 @@
 	setGrabState(state)
 	update_pull_movespeed()
 	set_pull_offsets(target, grab_state)
+	notify_grab_established(target, grab_state)
 	return TRUE
+
+/mob/living/proc/notify_grab_established(mob/living/target, state)
+	if(pulling != target || target.pulledby != src || target == src)
+		return
+	SEND_SIGNAL(src, COMSIG_LIVING_GRAB_ESTABLISHED, target, state)
+	if(!QDELETED(target) && target.pulledby == src)
+		SEND_SIGNAL(target, COMSIG_LIVING_GRAB_ESTABLISHED, src, state)
 
 /mob/living/proc/is_limb_covered(obj/item/bodypart/limb)
 	if(!limb)
@@ -1339,7 +1353,7 @@
 /mob/living/setDir(newdir)
 	var/olddir = dir
 	..()
-	if(olddir != dir)
+	if(olddir != dir && !active_partner_dance?.swapping)
 		stop_looking()
 
 /mob/living/proc/makeTrail(turf/target_turf, turf/start, direction)
@@ -1436,7 +1450,7 @@
 				resist_restraints() //trying to remove cuffs.
 				var/datum/component/riding/creature/human/riding_datum = GetComponent(/datum/component/riding/creature/human)
 				if(HAS_TRAIT(src, TRAIT_PONYGIRL_RIDEABLE) && riding_datum)
-					for(var/mob/M in buckled_mobs)
+					for(var/mob/M in riding_datum.riders.Copy())
 						riding_datum.force_dismount(M)
 
 /mob/living/carbon/human/verb/ic_pray()

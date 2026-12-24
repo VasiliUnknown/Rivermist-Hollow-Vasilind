@@ -107,6 +107,8 @@
 	icon_state = "snowcloak"
 
 /obj/item/clothing/cloak/templar/MiddleClick(mob/user)
+	if(adjust_taur_fit(user))
+		return TRUE
 	overarmor = !overarmor
 	to_chat(user, span_info("I [overarmor ? "wear the tabard over my armor" : "wear the tabard under my armor"]."))
 	if(overarmor)
