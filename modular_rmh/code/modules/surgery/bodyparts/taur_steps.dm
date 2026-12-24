@@ -162,9 +162,24 @@
 		return
 	if(previous)
 		UnregisterSignal(previous, COMSIG_MOB_PLAY_PREPARED_STEP)
+		REMOVE_TRAIT(previous, TRAIT_TAUR_CARRIER, BODY_ZONE_TAUR)
+		refresh_passenger_load(previous)
 	last_taur_step = null
-	if(ishuman(owner) && step_profile)
+	if(!ishuman(owner))
+		return
+	ADD_TRAIT(owner, TRAIT_TAUR_CARRIER, BODY_ZONE_TAUR)
+	refresh_passenger_load(owner)
+	if(step_profile)
 		RegisterSignal(owner, COMSIG_MOB_PLAY_PREPARED_STEP, PROC_REF(play_taur_step))
+
+/// A body can change while someone is already being carried.
+/obj/item/bodypart/taur/proc/refresh_passenger_load(mob/living/carbon/carrier)
+	if(QDELETED(carrier))
+		return
+	if(length(carrier.buckled_mobs) && HAS_TRAIT(carrier, TRAIT_TAUR_CARRIER))
+		carrier.remove_movespeed_modifier(MOVESPEED_ID_HUMAN_CARRYING)
+	if(length(carrier.buckled_mobs) || ismobholder(carrier.head) || carrier.is_holding_item_of_type(/obj/item/mob_holder))
+		carrier.update_carry_weight()
 
 /// Use the turf's original splash in water and mud, including terrain overrides.
 /obj/item/bodypart/taur/proc/step_samples(mob/living/carbon/human/wearer, surface)

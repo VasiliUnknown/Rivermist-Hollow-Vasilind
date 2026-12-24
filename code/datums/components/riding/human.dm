@@ -17,6 +17,10 @@
 /datum/component/riding/creature/human/handle_buckle(mob/living/rider)
 	. = ..()
 	var/mob/living/carbon/human/human_parent = parent
+	if(ride_check_flags & RIDER_NEEDS_ARMS)
+		ADD_TRAIT(rider, TRAIT_UNDENSE, REF(src))
+	if(HAS_TRAIT(human_parent, TRAIT_TAUR_CARRIER))
+		return
 	var/carry_slowdown = HUMAN_CARRY_SLOWDOWN
 	var/required_strength = 10
 	if(human_parent.r_grab?.grabbed == rider)
@@ -26,8 +30,6 @@
 	if(GET_MOB_ATTRIBUTE_VALUE(human_parent, STAT_STRENGTH) < required_strength)
 		carry_slowdown += 2
 	human_parent.add_movespeed_modifier(MOVESPEED_ID_HUMAN_CARRYING, multiplicative_slowdown = carry_slowdown)
-	if(ride_check_flags & RIDER_NEEDS_ARMS)
-		ADD_TRAIT(rider, TRAIT_UNDENSE, REF(src))
 
 /datum/component/riding/creature/human/handle_unbuckle(mob/living/rider)
 	REMOVE_TRAIT(rider, TRAIT_UNDENSE, REF(src))

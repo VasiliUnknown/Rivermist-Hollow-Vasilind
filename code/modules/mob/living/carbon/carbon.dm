@@ -1485,17 +1485,17 @@
 		if(isnull(worn_item))
 			continue
 		. += worn_item.get_carry_weight(src) * weight_multiplier
-	// Seelies used to be skipped here because a perched fae otherwise dumped a full human's weight on
-	// its ride. They now weigh SEELIE_WEIGHT, so the honest sum is already negligible - and a seelie
-	// holding a grand glamour is mortal-sized and should be felt.
-	for(var/mob/living/carbon/human/friend in buckled_mobs)
-		. += friend.get_mob_weight() + friend.carry_weight
+	// Both seats share buckled_mobs. Ordinary carriers still feel the passenger's current size and gear.
+	if(length(buckled_mobs) && !HAS_TRAIT(src, TRAIT_TAUR_CARRIER))
+		for(var/mob/living/carbon/human/friend in buckled_mobs)
+			. += friend.get_mob_weight() + friend.carry_weight
 
 	carry_weight = .
 	update_encumbrance()
 	if(buckled && ishuman(buckled))
 		var/mob/living/carbon/human/buckle_human = buckled
-		buckle_human.update_carry_weight()
+		if(!HAS_TRAIT(buckle_human, TRAIT_TAUR_CARRIER))
+			buckle_human.update_carry_weight()
 
 
 /mob/living/carbon/proc/update_encumbrance()
