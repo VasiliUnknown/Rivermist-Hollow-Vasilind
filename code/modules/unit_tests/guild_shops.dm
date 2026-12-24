@@ -88,6 +88,29 @@
 	TEST_ASSERT_EQUAL(result["error"], "no_funds", "Reselling one item must drain the shop, not create coin.")
 	TEST_ASSERT(clerk.shift_earnings >= 0, "The earnings must never go below zero.")
 
+/// The cutoff applies per item, before any bonuses and again after the seller confirms.
+/datum/unit_test/guild_clerk/buyback_minimum/Run()
+	open_shop()
+	clerk.shift_earnings = 100
+	clerk.personality.buyback_mult = 2
+	var/obj/item/cheap = put_on_counter(/obj/item/weapon/knife, 2)
+	put_on_counter(/obj/item/weapon/knife, 1)
+	put_on_counter(/obj/item/weapon/knife, 0)
+	var/list/result = clerk.start_buyback_order(customer)
+	TEST_ASSERT_EQUAL(result["error"], "no_items", "Cheap items must not qualify together or with a bonus.")
+	TEST_ASSERT_EQUAL(clerk.shift_earnings, 100, "Refusing cheap goods must not reserve funds.")
+
+	var/obj/item/good = put_on_counter(/obj/item/weapon/knife, 3)
+	var/list/quote = clerk.get_table_buyback_quote(customer)
+	var/list/items = quote["items"]
+	TEST_ASSERT(length(items) == 1 && (good in items), "Only the item worth 3 should qualify.")
+	good.sellprice = 2
+	result = clerk.start_buyback_order(customer, quote)
+	TEST_ASSERT(!result["ok"], "A stale quote must not bypass the cutoff.")
+	TEST_ASSERT_EQUAL(clerk.shift_earnings, 100, "The stale quote must release its reserve.")
+	TEST_ASSERT_EQUAL(good.loc, counter, "Repriced goods must stay on the counter.")
+	TEST_ASSERT_EQUAL(cheap.loc, counter, "Cheap goods must stay on the counter.")
+
 /// The clerk buys only what the seller may sell, and never a full bag.
 /datum/unit_test/guild_clerk/buyback_goods/Run()
 	open_shop()

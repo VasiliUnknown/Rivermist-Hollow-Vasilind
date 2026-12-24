@@ -9,6 +9,7 @@
 
 #define SILVERFACE_DUTY_BUYBACK "buyback"
 #define SILVERFACE_MAX_BUYBACK_ITEMS 10
+#define SILVERFACE_BUYBACK_CUTOFF 2
 
 /mob/living/simple_animal/silverface_merchant/proc/is_buyback_eligible(obj/item/I)
 	if(!isitem(I) || QDELETED(I) || I.anchored)
@@ -22,7 +23,8 @@
 	if(I.GetComponent(/datum/component/quest_object))
 		return FALSE
 	// Contents are not appraised, so the seller has to empty bags first.
-	return !length(I.contents)
+	// Check each item's own value before book rates or personality bonuses, and again on pickup.
+	return !length(I.contents) && I.get_real_price() > SILVERFACE_BUYBACK_CUTOFF
 
 /// Goods set down for another customer are not the seller's to sell.
 /mob/living/simple_animal/silverface_merchant/proc/awaits_other_customer(obj/item/good, mob/seller)
@@ -52,7 +54,7 @@
 		mult *= personality.towner_buyback_mult
 	else if(is_adventurer(role))
 		mult *= personality.adventurer_buyback_mult
-	return max(1, round(max(1, I.get_real_price()) * mult))
+	return max(1, round(I.get_real_price() * mult))
 
 /mob/living/simple_animal/silverface_merchant/proc/get_table_buyback_quote(mob/living/carbon/human/seller)
 	var/obj/structure/table/table = counter_table_ref?.resolve()
@@ -62,7 +64,7 @@
 	if(!table_turf || !is_counter_table(table) || table.loc != table_turf)
 		return list("items" = items, "total" = 0)
 	for(var/obj/item/I in table_turf)
-		if(!is_buyback_eligible(I) || awaits_other_customer(I, seller))
+		if(awaits_other_customer(I, seller))
 			continue
 		var/val = appraise_buyback_item(I, seller)
 		if(val <= 0)
@@ -93,7 +95,7 @@
 /// Explains aloud why there is nothing to buy, or why the shop cannot afford it.
 /mob/living/simple_animal/silverface_merchant/proc/buyback_refused(list/quote)
 	if(!length(quote["items"]) || quote["total"] <= 0)
-		show_overhead_line("Lay your goods on the counter first, and empty any bags.", "Выложите вещи на стол, а сумки сначала опустошите.")
+		show_overhead_line("I only buy goods worth more than [SILVERFACE_BUYBACK_CUTOFF] amna apiece. Lay them on the counter and empty any bags.", "Беру вещи дороже [SILVERFACE_BUYBACK_CUTOFF] амнов за штуку. Выложите их на стол, а сумки сначала опустошите.")
 		return "no_items"
 	if(get_buyback_cost(quote["total"]) > shift_earnings)
 		show_overhead_line("That's [quote["total"]] amna, more than I have in the box. Bring less, or come back later.", "Тут на [quote["total"]] амнов, столько в кассе нет. Принесите меньше или зайдите позже.")
