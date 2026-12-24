@@ -160,7 +160,8 @@
 /mob/living/carbon/human/grab_alert_test/balloon_alert(mob/viewer, text, balloon_flag, x_offset = 0, y_offset = 0, follow_dance = FALSE)
 	if(!follow_dance || balloon_flag != DISABLE_BALLOON_COMBAT)
 		return ..()
-	grab_alerts += list(list(viewer, text))
+	// The partner also receives this alert. Keep its ID so the log cannot retain either participant.
+	grab_alerts += list(list(REF(viewer), text))
 
 /datum/unit_test/partner_dance_alerts/Run()
 	var/turf/site = get_step(get_step(run_loc_floor_bottom_left, NORTH), EAST)
@@ -172,8 +173,8 @@
 	leader.start_pulling(partner, GRAB_PASSIVE, accurate = TRUE)
 	var/list/alerts = partner.grab_alerts
 	TEST_ASSERT_EQUAL(length(alerts), 2, "Expected exactly one alert per participant.")
-	TEST_ASSERT(alerts[1][1] == leader && findtext(alerts[1][2], "left hand grabbed!"), "The aware participant lost the selected hand.")
-	TEST_ASSERT(alerts[2][1] == partner && findtext(alerts[2][2], "grabbed!") && !findtext(alerts[2][2], "left hand"), "The other participant saw the detailed alert.")
+	TEST_ASSERT(alerts[1][1] == REF(leader) && findtext(alerts[1][2], "left hand grabbed!"), "The aware participant lost the selected hand.")
+	TEST_ASSERT(alerts[2][1] == REF(partner) && findtext(alerts[2][2], "grabbed!") && !findtext(alerts[2][2], "left hand"), "The other participant saw the detailed alert.")
 	leader.try_partner_dance(partner)
 	TEST_ASSERT(leader.active_partner_dance && partner.active_partner_dance == leader.active_partner_dance, "The partners did not share a dance.")
 	TEST_ASSERT(leader.loc == other && partner.loc == site, "The dancers did not swap places.")
