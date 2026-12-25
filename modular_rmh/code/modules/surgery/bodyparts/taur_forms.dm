@@ -283,12 +283,22 @@
 /obj/item/bodypart/taur
 	can_be_disabled = TRUE
 
+/mob/living/proc/has_taur_limp()
+	return usable_legs == 1 && get_taur_tail()?.bodypart_disabled == BODYPART_LIMPING
+
+/// A taur body takes the place of both leg slots, including when attached already injured.
+/obj/item/bodypart/taur/proc/usable_leg_count(disability = bodypart_disabled)
+	if(disability == BODYPART_LIMPING)
+		return 1
+	return disability ? 0 : 2
+
 /obj/item/bodypart/taur/set_disabled(new_disabled)
 	. = ..()
-	if(isnull(.) || !owner || (!!.) == (!!bodypart_disabled))
+	if(isnull(.) || !owner || !(src in owner.bodyparts))
 		return
-	owner.set_usable_legs(owner.usable_legs + (bodypart_disabled ? -2 : 2))
-	if(bodypart_disabled && owner.has_buckled_mobs())
+	var/remaining = usable_leg_count()
+	owner.set_usable_legs(owner.usable_legs + remaining - usable_leg_count(.))
+	if(!remaining && owner.has_buckled_mobs())
 		owner.unbuckle_all_mobs(force = TRUE)
 
 /obj/item/bodypart/taur/lamia

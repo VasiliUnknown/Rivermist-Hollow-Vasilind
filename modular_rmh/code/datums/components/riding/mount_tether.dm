@@ -6,30 +6,60 @@
 	var/matrix/base_transform
 	var/releasing = FALSE
 
-/obj/item/rope/proc/can_secure(mob/living/mount, mob/living/carbon/human/passenger, mob/living/user)
+/// The shared human mob_size does not include the size of a taur's lower body.
+/mob/living/proc/tether_size()
+	return mob_size
+
+/mob/living/carbon/human/tether_size()
+	var/obj/item/bodypart/taur/body = get_taur_tail()
+	if(istype(body, /obj/item/bodypart/taur/jdeer) || istype(body, /obj/item/bodypart/taur/mammoth))
+		return max(mob_size, MOB_SIZE_LARGE)
+	if(HAS_TRAIT(src, TRAIT_TINY))
+		return min(mob_size, MOB_SIZE_SMALL)
+	return mob_size
+
+/obj/item/rope/proc/can_secure(mob/living/mount, mob/living/carbon/human/passenger, mob/living/user, client/mount_player)
 	if(QDELETED(mount) || QDELETED(passenger) || QDELETED(user) || QDELETED(src))
 		return FALSE
 	if(!mount.supports_mount_seats() || mount.lower_passenger || mount.buckled || mount.stat != CONSCIOUS || mount.body_position != STANDING_UP)
 		return FALSE
+	if(ishuman(mount) && (!mount.client || mount.client != mount_player))
+		return FALSE
 	if(user == passenger || passenger == mount || passenger.anchored || passenger.buckled || passenger.has_buckled_mobs())
+		return FALSE
+	if(passenger.tether_size() > mount.tether_size())
 		return FALSE
 	if(!user.Adjacent(mount) || !user.Adjacent(passenger) || !mount.Adjacent(passenger) || !isturf(mount.loc) || !isturf(passenger.loc))
 		return FALSE
 	if(user.incapacitated(IGNORE_GRAB) || user.get_active_held_item() != src || user.pulling != passenger || passenger.pulledby != user)
 		return FALSE
 	for(var/obj/item/grabbing/grip in user.held_items)
-		if(grip.grabbed == passenger && grip.grabbee == user)
+		if(grip.grabbed == passenger && grip.grabbee == user && grip.grab_state >= GRAB_AGGRESSIVE)
 			return TRUE
 	return FALSE
 
 /obj/item/rope/proc/tie_to_mount(mob/living/mount, mob/living/user)
 	var/mob/living/carbon/human/passenger = user.pulling
-	if(!istype(passenger) || !can_secure(mount, passenger, user))
-		to_chat(user, span_warning("I need a free attachment and a firm hold on someone beside [mount]."))
+	var/client/mount_player = mount.client
+	if(!istype(passenger) || !can_secure(mount, passenger, user, mount_player))
+		if(ishuman(mount) && !mount_player)
+			to_chat(user, span_warning("[mount] cannot agree to carry a passenger right now."))
+		else if(istype(passenger) && passenger.tether_size() > mount.tether_size())
+			to_chat(user, span_warning("[passenger] is too large to fit under [mount]."))
+		else
+			to_chat(user, span_warning("I need a free attachment and a strong grab on someone beside [mount]."))
 		return
+	// Fastening someone to your own body is already an explicit choice.
+	if(ishuman(mount) && user != mount)
+		if(tgui_alert(mount, "Allow [user] to fasten [passenger] under you with [src]?", "Carry passenger", list("Decline", "Allow"), timeout = 15 SECONDS) != "Allow")
+			to_chat(user, span_warning("[mount] did not agree to carry [passenger]."))
+			return
+		if(!can_secure(mount, passenger, user, mount_player))
+			return
 	user.visible_message(span_warning("[user] begins fastening [passenger] to [mount] with [src]."))
 	playsound(src, tie_sound, 75, TRUE)
-	if(!do_after(user, 3.5 SECONDS, mount) || !can_secure(mount, passenger, user))
+	var/datum/callback/checks = CALLBACK(src, PROC_REF(can_secure), mount, passenger, user, mount_player)
+	if(!do_after(user, 6 SECONDS, mount, extra_checks = checks) || !checks.Invoke())
 		return
 	if(!user.transferItemToLoc(src, mount) || loc != mount)
 		return
@@ -45,7 +75,7 @@
 
 /datum/component/mount_tether/Initialize(mob/living/carbon/human/target, obj/item/rope/rope)
 	var/mob/living/mount = parent
-	if(!istype(mount) || !mount.supports_mount_seats() || mount.lower_passenger || !istype(target) || !istype(rope) || rope.loc != mount)
+	if(!istype(mount) || !mount.supports_mount_seats() || mount.lower_passenger || !istype(target) || target.tether_size() > mount.tether_size() || !istype(rope) || rope.loc != mount)
 		return COMPONENT_INCOMPATIBLE
 	passenger = target
 	fastener = rope

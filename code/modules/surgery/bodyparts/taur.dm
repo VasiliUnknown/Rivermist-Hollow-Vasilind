@@ -24,8 +24,8 @@
 	var/offset_y = 0
 	// body_offset_y shifts the main body parts up/down when this taur is equipped
 	var/body_offset_y = 0
-	// bellyride_victim_y_offset shifts a strapped bellyrider without affecting the wearer's body/equipment offset.
-	var/bellyride_victim_y_offset = 0
+	/// Lift for passengers carried against the torso. Riding seats have their own offsets.
+	var/carry_lift = 0
 	// Hoof/paw-style taur bodies use a lower-body bellyriding mount instead of the biped harness position.
 	var/bellyride_quadruped = FALSE
 	// taur_icon_state sets which icon to use from icons/mob/taurs.dmi to render
@@ -378,7 +378,7 @@ GLOBAL_LIST_INIT(taur_types, subtypesof(/obj/item/bodypart/taur))
 	offset_y = 0
 	// Special offset for jdeer taur to render the body and all equipment 16 pixels higher on Y-axis, without affecting other taur types.
 	body_offset_y = 17
-	bellyride_victim_y_offset = 3
+	carry_lift = 16
 	taur_icon_state = "jdeer_s"
 	taur_markings_state = "jdeer_markings"
 

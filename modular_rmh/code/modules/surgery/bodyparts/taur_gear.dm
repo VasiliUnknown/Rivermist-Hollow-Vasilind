@@ -17,7 +17,8 @@
 	can_drape_on_taur = TRUE
 
 /obj/item/clothing/proc/adjust_taur_fit(mob/living/carbon/human/user)
-	if(!istype(user) || user.cmode || user.incapacitated() || loc != user)
+	// Leave sleeve and hem targets to the normal tear and roll actions.
+	if(!istype(user) || user.zone_selected != BODY_ZONE_CHEST || user.cmode || user.incapacitated() || loc != user)
 		return FALSE
 	var/obj/item/bodypart/taur/body = user.get_taur_tail()
 	if(!body)
@@ -106,7 +107,10 @@
 /// Clone appearances before replacing their icons so the input can be shared.
 /obj/item/bodypart/taur/equine/mask_human_layers(list/appearances, parent_x = 0, parent_y = 0)
 	for(var/index in 1 to length(appearances))
-		var/mutable_appearance/appearance = new(appearances[index])
+		var/mutable_appearance/original = appearances[index]
+		var/mutable_appearance/appearance = new(original)
+		// new() resets the plane, which would draw black emissive blockers over the clothes.
+		appearance.plane = original.plane
 		var/clothing_x = parent_x + appearance.pixel_x
 		var/clothing_y = parent_y + appearance.pixel_y
 		var/source_icon = appearance.icon
@@ -180,7 +184,7 @@
 /obj/item/bodypart/taur/proc/get_barding_overlay(obj/item/clothing/clothing, worn_layer)
 	if(istype(clothing, /obj/item/clothing/cloak/taur_mantle))
 		var/obj/item/clothing/cloak/taur_mantle/mantle = clothing
-		return mantle.drape_overlay(src, worn_layer)
+		return drape_overlay(worn_layer, mantle.color || mantle.get_detail_color(), mantle.detail_tag ? CLOTHING_GOLD_METALLIC : null)
 	var/taur_state = get_barding_state(clothing)
 	if(!taur_state || !icon_exists(taur_clothing_icon, "[taur_state]_[taur_clothing_category]"))
 		return null
@@ -195,34 +199,41 @@
 		barding.overlays += detail
 	return barding
 
-/obj/item/bodypart/taur/proc/get_caparison_state(obj/item/caparison/cloth)
-	if(!taur_clothing_category || !cloth)
+/// Keep the dedicated designs where available. Fit the other Saiga palettes to the donor's cuts.
+/obj/item/bodypart/taur/proc/get_applied_caparison_overlay(obj/item/caparison/cloth = applied_caparison)
+	if(!cloth)
 		return null
-	var/state
+	var/worn_layer = SHIRT_LAYER + 0.1
+	var/pattern
+	var/fabric = cloth.color
+	var/trim
 	switch(cloth.caparison_state)
-		if("caparison")
-			state = "caparison"
 		if("psy_caparison")
-			state = "psydon"
+			pattern = "psydon"
+			fabric = "#48443B"
+			trim = "#67645C"
 		if("astra_caparison")
-			state = "astrata"
-	if(state && ("[state]_[taur_clothing_category]" in icon_states(taur_clothing_icon)))
-		return state
-	return null
-
-/obj/item/bodypart/taur/proc/get_applied_caparison_overlay()
-	var/state = get_caparison_state(applied_caparison)
-	if(!state)
-		return null
-	var/mutable_appearance/cloth = mutable_appearance(taur_clothing_icon, "[state]_[taur_clothing_category]", -(SHIRT_LAYER + 0.1))
-	cloth.pixel_x = offset_x
-	cloth.color = applied_caparison.color
-	if(state == "caparison" && (taur_clothing_category in list("s", "h")))
-		var/mutable_appearance/detail = mutable_appearance(taur_clothing_icon, "caparison-tabard_[taur_clothing_category]")
-		detail.appearance_flags = RESET_COLOR
-		detail.color = applied_caparison.get_detail_color()
-		cloth.overlays += detail
-	return cloth
+			pattern = "astrata"
+			fabric = "#C1C4C4"
+			trim = CLOTHING_GOLD_METALLIC
+		if("eora_caparison")
+			fabric = "#A37498"
+			trim = "#E1C562"
+		if("azure_caparison")
+			fabric = "#007FE4"
+			trim = COLOR_WHITE
+		if("heartfelt_caparison")
+			fabric = "#48443B"
+			trim = COLOR_WHITE
+		else
+			if(taur_clothing_category in list("s", "h"))
+				trim = cloth.get_detail_color() || COLOR_WHITE
+	if(pattern && taur_clothing_category && icon_exists(taur_clothing_icon, "[pattern]_[taur_clothing_category]"))
+		var/mutable_appearance/design = mutable_appearance(taur_clothing_icon, "[pattern]_[taur_clothing_category]", -worn_layer)
+		design.pixel_x = offset_x
+		design.color = cloth.color
+		return design
+	return drape_overlay(worn_layer, fabric, trim)
 
 /// The legacy deer sheet calls its second detail plate-tasset_d.
 /obj/item/bodypart/taur/proc/get_tasset_state(index)
@@ -279,7 +290,7 @@
 	if(!istype(wearer) || !user.Adjacent(wearer) || !user.is_holding(gear) || wearer.upper_rider())
 		return FALSE
 	var/is_saddle = istype(gear, /obj/item/natural/saddle)
-	if(is_saddle ? fitted_saddle : (applied_caparison || !get_caparison_state(gear)))
+	if(is_saddle ? fitted_saddle : (applied_caparison || !istype(gear, /obj/item/caparison)))
 		to_chat(user, span_warning("I cannot fit [gear] here."))
 		return FALSE
 	user.visible_message(span_notice("[user] begins fitting [gear] on [wearer]."))

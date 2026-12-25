@@ -603,7 +603,6 @@
 				send_pull_message(M)
 		update_pull_movespeed()
 		set_pull_offsets(M, max(state, grab_state))
-		notify_grab_established(M, max(state, grab_state))
 		if(!QDELETED(new_grab) && pulling == M && M.pulledby == src)
 			new_grab.show_grab_balloon()
 	else
@@ -671,15 +670,7 @@
 	setGrabState(state)
 	update_pull_movespeed()
 	set_pull_offsets(target, grab_state)
-	notify_grab_established(target, grab_state)
 	return TRUE
-
-/mob/living/proc/notify_grab_established(mob/living/target, state)
-	if(pulling != target || target.pulledby != src || target == src)
-		return
-	SEND_SIGNAL(src, COMSIG_LIVING_GRAB_ESTABLISHED, target, state)
-	if(!QDELETED(target) && target.pulledby == src)
-		SEND_SIGNAL(target, COMSIG_LIVING_GRAB_ESTABLISHED, src, state)
 
 /mob/living/proc/is_limb_covered(obj/item/bodypart/limb)
 	if(!limb)
@@ -2754,7 +2745,8 @@
 
 /// Updates the mob's movespeed based on how many limbs they have or are missing.
 /mob/living/proc/update_limbless_movespeed_mod()
-	if(usable_legs < default_num_legs)
+	var/supported_limp = HAS_TRAIT(src, TRAIT_NO_LEG_AID) && has_taur_limp()
+	if(usable_legs < default_num_legs && !supported_limp)
 		var/limbless_slowdown = (default_num_legs - usable_legs) * 3
 		if(!usable_legs && usable_hands < default_num_hands)
 			limbless_slowdown += (default_num_hands - usable_hands) * 3

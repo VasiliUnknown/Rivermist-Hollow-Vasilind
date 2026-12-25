@@ -93,31 +93,31 @@
 
 /datum/component/riding/creature/human/get_rider_offsets_and_layers(pass_index, mob/offsetter)
 	var/mob/living/carbon/human/seat = parent
+	var/obj/item/bodypart/taur/body = seat.supports_mount_seats() ? seat.get_taur_tail() : null
+	var/lift = body?.carry_lift || 0
 	if(carry_in_front)
 		return list(
-			TEXT_NORTH = list(0, 6, OBJ_LAYER),
-			TEXT_SOUTH = list(0, 3, ABOVE_MOB_LAYER),
-			TEXT_EAST = list(8, 4, ABOVE_MOB_LAYER),
-			TEXT_WEST = list(-8, 4, ABOVE_MOB_LAYER),
+			TEXT_NORTH = list(0, 6 + lift, OBJ_LAYER),
+			TEXT_SOUTH = list(0, 3 + lift, ABOVE_MOB_LAYER),
+			TEXT_EAST = list(8, 4 + lift, ABOVE_MOB_LAYER),
+			TEXT_WEST = list(-8, 4 + lift, ABOVE_MOB_LAYER),
 		)
-	if(seat.supports_mount_seats() && !seat.buckle_lying)
-		var/obj/item/bodypart/taur/body = seat.get_taur_tail()
-		if(body)
-			return body.seat_offsets()
+	// A shoulder carry follows the torso even when the carrier can be ridden.
+	if(seat.buckle_lying)
+		return list(
+			TEXT_NORTH = list(0, 6 + lift, ABOVE_MOB_LAYER),
+			TEXT_SOUTH = list(0, 6 + lift, OBJ_LAYER),
+			TEXT_EAST = list(0, 6 + lift, OBJ_LAYER),
+			TEXT_WEST = list(0, 6 + lift, OBJ_LAYER),
+		)
+	if(body)
+		return body.seat_offsets()
 	if(can_be_driven && HAS_TRAIT(seat, TRAIT_PONYGIRL_RIDEABLE))
 		return list(
 			TEXT_NORTH = list(0, 6, ABOVE_MOB_LAYER),
 			TEXT_SOUTH = list(0, 6, OBJ_LAYER),
 			TEXT_EAST = list(-6, 4, ABOVE_MOB_LAYER),
 			TEXT_WEST = list(6, 4, ABOVE_MOB_LAYER),
-		)
-	// fireman carry
-	if(seat.buckle_lying)
-		return list(
-			TEXT_NORTH = list(0, 6, ABOVE_MOB_LAYER),
-			TEXT_SOUTH = list(0, 6, OBJ_LAYER),
-			TEXT_EAST =  list(0, 6, OBJ_LAYER),
-			TEXT_WEST =  list(0, 6, OBJ_LAYER),
 		)
 	// piggyback
 	return list(

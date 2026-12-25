@@ -56,6 +56,10 @@
 	smeltresult = /obj/item/ingot/silver
 	sellprice = VALUE_SILVER_ITEM
 
+/obj/item/clothing/shoes/horseshoes/silver/Initialize(mapload)
+	. = ..()
+	enchant(/datum/enchantment/silver)
+
 /obj/item/clothing/shoes/horseshoes/mob_can_equip(mob/living/wearer, mob/living/equipper, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE)
 	if(slot == ITEM_SLOT_SHOES)
 		var/obj/item/bodypart/taur/body = wearer.get_taur_tail()
@@ -173,21 +177,21 @@
 
 /obj/item/clothing/cloak/taur_mantle/examine(mob/user)
 	. = ..()
-	. += span_notice("Middle-click the worn mantle outside combat to adjust it over or under armor.")
+	. += span_notice("Middle-click the worn mantle outside combat with the chest targeted to adjust its position.")
 
-/// Prefer the donor's own cut. Extra fits only affect these mantles, not saddles or armor.
-/obj/item/clothing/cloak/taur_mantle/proc/drape_overlay(obj/item/bodypart/taur/body, worn_layer)
-	var/sheet = body.taur_clothing_icon
-	var/cut = body.taur_clothing_category
-	var/height = body.offset_y
+/// Mantles and caparisons share the fitted cloth panels, including the narrow waist panels.
+/obj/item/bodypart/taur/proc/drape_overlay(worn_layer, fabric_color, trim_color)
+	var/sheet = taur_clothing_icon
+	var/cut = taur_clothing_category
+	var/height = offset_y
 	if(!cut)
 		// Match the body outline rather than its species or footstep sound.
-		switch(body.type)
+		switch(src.type)
 			if(/obj/item/bodypart/taur/tiger, /obj/item/bodypart/taur/wasp)
 				cut = "m"
 			if(/obj/item/bodypart/taur/jdeer)
 				cut = "m"
-				height += body.body_offset_y - 4
+				height += body_offset_y - 4
 			if(/obj/item/bodypart/taur/arachne, /obj/item/bodypart/taur/spider/weaver)
 				cut = "r"
 			if(/obj/item/bodypart/taur/rat, /obj/item/bodypart/taur/ant)
@@ -209,18 +213,18 @@
 				cut = "fatnaga"
 			else
 				// Narrow legs, fins and tentacles have no back for a wide caparison.
-				var/mutable_appearance/panel = mutable_appearance(mob_overlay_icon, "waistpron", -worn_layer)
-				panel.pixel_y = body.body_offset_y - 1
-				panel.color = color || get_detail_color()
+				var/mutable_appearance/panel = mutable_appearance('icons/roguetown/clothing/onmob/cloaks.dmi', "waistpron", -worn_layer)
+				panel.pixel_y = body_offset_y - 1
+				panel.color = fabric_color
 				return panel
 	var/mutable_appearance/drape = mutable_appearance(sheet, "caparison_[cut]", -worn_layer)
-	drape.pixel_x = body.offset_x
+	drape.pixel_x = offset_x
 	drape.pixel_y = height
-	drape.color = color || get_detail_color()
-	if(detail_tag)
+	drape.color = fabric_color
+	if(trim_color)
 		var/mutable_appearance/trim = mutable_appearance(sheet, "caparison-tabard_[cut]")
 		trim.appearance_flags = RESET_COLOR
-		trim.color = CLOTHING_GOLD_METALLIC
+		trim.color = trim_color
 		drape.overlays += trim
 	return drape
 

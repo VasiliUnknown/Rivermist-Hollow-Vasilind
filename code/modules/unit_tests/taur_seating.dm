@@ -39,6 +39,15 @@
 	TEST_ASSERT(rider.buckled == mount && chain.loc == site, "Removing the tether also removed the rider.")
 	mount.ensure_not_taur()
 	TEST_ASSERT(!rider.buckled && !mount.supports_mount_seats(), "Losing the body left the rider attached.")
+	mount.Taurize(/obj/item/bodypart/taur/jdeer)
+	passenger.Taurize(/obj/item/bodypart/taur/equine)
+	TEST_ASSERT(mount.tether_size() > passenger.tether_size(), "Large Deer would fit under Horse Body.")
+	TEST_ASSERT(mount.buckle_mob(rider, force = TRUE, check_loc = FALSE, buckle_mob_flags = CARRIER_NEEDS_ARM), "Shoulder carry failed.")
+	ride = mount.GetComponent(/datum/component/riding/creature)
+	var/list/offsets = ride.get_rider_offsets_and_layers(1, rider)
+	for(var/facing in GLOB.cardinals)
+		TEST_ASSERT_EQUAL(offsets["[facing]"][2], 22, "Wrong Large Deer shoulder height in [facing].")
+	mount.unbuckle_mob(rider, TRUE)
 
 /datum/unit_test/taur_passenger_weight/Run()
 	var/turf/site = get_step(get_step(run_loc_floor_bottom_left, NORTH), EAST)
@@ -120,12 +129,34 @@
 		var/icon/other = icon(mask, "", direction)
 		TEST_ASSERT(other.GetPixel(16, 10), "Clothing was clipped in another direction.")
 	var/obj/item/clothing/armor/plate/full/plate = allocate(/obj/item/clothing/armor/plate/full)
-	var/list/dressed = horse.clothing_layers(plate, mutable_appearance('icons/blanks/32x32.dmi', "nothing"), ARMOR_LAYER)
+	var/mutable_appearance/torso = mutable_appearance('icons/blanks/32x32.dmi', "nothing", -ARMOR_LAYER, GAME_PLANE)
+	torso.overlays += emissive_blocker(torso.icon, torso.icon_state)
+	torso.underlays += emissive_blocker(torso.icon, torso.icon_state)
+	var/list/dressed = horse.clothing_layers(plate, torso, ARMOR_LAYER)
 	TEST_ASSERT_EQUAL(length(dressed), 4, "Expected a torso, barding and two tassets.")
-	body.set_disabled(BODYPART_DISABLED_WOUND)
-	TEST_ASSERT_EQUAL(person.usable_legs, 0, "Disabled taur still has usable legs.")
-	body.set_disabled(BODYPART_NOT_DISABLED)
-	TEST_ASSERT_EQUAL(person.usable_legs, 2, "Restoring the limb did not restore both legs.")
+	var/mutable_appearance/masked = dressed[1]
+	TEST_ASSERT_EQUAL(masked.plane, GAME_PLANE, "Masking changed the garment's plane.")
+	var/mutable_appearance/above = masked.overlays[1]
+	var/mutable_appearance/below = masked.underlays[1]
+	TEST_ASSERT_EQUAL(above.plane, EMISSIVE_PLANE, "A blocker would cover the horse's clothes.")
+	TEST_ASSERT_EQUAL(below.plane, EMISSIVE_PLANE, "Masking changed an underlay's plane.")
+
+	var/datum/wound/fracture/fracture = allocate(/datum/wound/fracture)
+	TEST_ASSERT(fracture.apply_to_bodypart(body, silent = TRUE), "Could not fracture the shared limb.")
+	TEST_ASSERT(person.usable_legs == 1 && !HAS_TRAIT(person, TRAIT_FLOORED), "One fracture floored the taur.")
+	TEST_ASSERT(person.has_movespeed_modifier(MOVESPEED_ID_LIVING_LIMBLESS), "The fracture caused no limp.")
+	var/obj/item/weapon/mace/cane/support = allocate(/obj/item/weapon/mace/cane)
+	TEST_ASSERT(person.put_in_active_hand(support), "Could not hold a walking aid.")
+	TEST_ASSERT(!person.has_movespeed_modifier(MOVESPEED_ID_LIVING_LIMBLESS), "The aid did not compensate for the limp.")
+	person.dropItemToGround(support)
+	TEST_ASSERT(person.has_movespeed_modifier(MOVESPEED_ID_LIVING_LIMBLESS), "Dropping the aid left the limp compensated.")
+	body.set_disabled(BODYPART_DISABLED_DAMAGE)
+	TEST_ASSERT_EQUAL(person.usable_legs, 0, "A fully disabled taur body still supports the wearer.")
+	body.update_disabled()
+	TEST_ASSERT_EQUAL(person.usable_legs, 1, "The fracture was lost when other damage cleared.")
+	fracture.remove_from_bodypart()
+	TEST_ASSERT_EQUAL(person.usable_legs, 2, "Healing did not restore both legs.")
+	TEST_ASSERT(!person.has_movespeed_modifier(MOVESPEED_ID_LIVING_LIMBLESS), "The healed taur still limps.")
 
 /datum/unit_test/partner_dance_path/Run()
 	for(var/direction in GLOB.cardinals)
@@ -141,6 +172,22 @@
 				var/alist/a = first[index]
 				var/alist/b = second[index]
 				TEST_ASSERT(abs(a["x"] + b["x"]) < 0.01 && abs(a["y"] + b["y"]) < 0.01, "The waltz drifted away from its midpoint.")
+
+/datum/unit_test/taur_tether_requirements/Run()
+	var/turf/site = run_loc_floor_bottom_left
+	var/mob/living/simple_animal/hostile/retaliate/saiga/horse/tame/horse = allocate(/mob/living/simple_animal/hostile/retaliate/saiga/horse/tame, site)
+	var/mob/living/carbon/human/taur = allocate(/mob/living/carbon/human, site)
+	var/mob/living/carbon/human/handler = allocate(/mob/living/carbon/human, site)
+	var/mob/living/carbon/human/passenger = allocate(/mob/living/carbon/human, site)
+	var/obj/item/rope/rope = allocate(/obj/item/rope, site)
+	taur.Taurize(/obj/item/bodypart/taur/equine)
+	TEST_ASSERT(handler.put_in_active_hand(rope), "Could not hold the tether.")
+	handler.start_pulling(passenger, GRAB_PASSIVE, accurate = TRUE)
+	TEST_ASSERT(!rope.can_secure(horse, passenger, handler), "A passive grip was enough to tie someone.")
+	passenger.grippedby(handler, instant = TRUE)
+	TEST_ASSERT(rope.can_secure(horse, passenger, handler), "A strong grip did not allow fastening to a horse.")
+	TEST_ASSERT(!rope.can_secure(taur, passenger, handler), "A disconnected taur could accept a passenger.")
+	handler.stop_pulling()
 
 /datum/unit_test/horse_reverse_riding/Run()
 	var/turf/site = get_step(get_step(run_loc_floor_bottom_left, NORTH), EAST)
@@ -187,6 +234,7 @@
 	ooze.dna.species.spec_life(ooze)
 	body = ooze.get_taur_tail()
 	TEST_ASSERT(istype(body, /obj/item/bodypart/taur/equine), "Ooze did not recover its body.")
+	TEST_ASSERT(ooze.IsSleeping() && ooze.body_position == LYING_DOWN, "A sleeping ooze stood up during regeneration.")
 	TEST_ASSERT(body.taur_color == "#881133" && body.taur_markings == "#246688" && body.taur_tertiary == "#553311", "Ooze lost its colors.")
 
 /// Capture the intended private recipients before the client-only display step.
@@ -300,6 +348,8 @@
 	var/obj/item/clothing/shoes/horseshoes/steel = allocate(/obj/item/clothing/shoes/horseshoes/steel, site)
 	var/obj/item/clothing/shoes/horseshoes/bronze = allocate(/obj/item/clothing/shoes/horseshoes/bronze, site)
 	var/obj/item/clothing/shoes/horseshoes/silver = allocate(/obj/item/clothing/shoes/horseshoes/silver, site)
+	TEST_ASSERT(silver.has_enchantment(/datum/enchantment/silver), "Silver horseshoes lack the silver enchantment.")
+	var/list/caparisons = list(allocate(/obj/item/caparison/eora), allocate(/obj/item/caparison/azure), allocate(/obj/item/caparison/heartfelt))
 	var/list/sets = list(iron, steel, bronze, silver)
 	for(var/obj/item/clothing/shoes/horseshoes/shoe in sets)
 		TEST_ASSERT(icon_exists(shoe.icon, shoe.icon_state) && icon_exists(shoe.mob_overlay_icon, shoe.icon_state), "Missing Ratwood sprite for [shoe].")
@@ -317,6 +367,9 @@
 		for(var/obj/item/clothing/cloak/taur_mantle/mantle in list(travel, court))
 			var/mutable_appearance/drape = body.get_barding_overlay(mantle, TABARD_LAYER)
 			TEST_ASSERT(drape && icon_exists(drape.icon, drape.icon_state), "Missing [mantle] for [path].")
+		for(var/obj/item/caparison/cloth in caparisons)
+			var/mutable_appearance/panel = body.get_applied_caparison_overlay(cloth)
+			TEST_ASSERT(panel && icon_exists(panel.icon, panel.icon_state), "Missing [cloth] for [path].")
 		if(!body.has_hooves())
 			continue
 		hooved++
