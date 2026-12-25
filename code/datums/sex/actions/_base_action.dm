@@ -1,4 +1,3 @@
-#define TINY_PINTLE_STAMINA_COST 2
 #define SEX_STAMINA_MODIFIER 0.2 //Just a stopgap so that you don't tire out immediately
 
 /datum/sex_scene_resource_claim
@@ -988,50 +987,39 @@
 
 	// Try to fit it in the hole
 	var/success = SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_TRY_INSERT, item_to_store, STORAGE_LAYER_INNER, use_force)
+	// Moving an existing item deeper does not insert the new one. Retry once after a successful swap.
+	var/retry_insert = success == INSERT_FEEDBACK_STUFFED && use_force && prob(50)
+	if(retry_insert || (success == INSERT_FEEDBACK_OK_FORCE && prob(15)))
+		var/swap_result = SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_SWAP_LAYERS_RAND, STORAGE_LAYER_INNER, STORAGE_LAYER_DEEP, use_force)
+		if(swap_result == INSERT_FEEDBACK_OK_FORCE || swap_result == INSERT_FEEDBACK_OK || swap_result == INSERT_FEEDBACK_ALMOST_FULL)
+			if(self)
+				to_chat(user, spanify_force("Something inside my [hole_id] slips deeper!"))
+			else
+				user.visible_message(spanify_force("Something inside [target]'s [hole_id] slips deeper!"))
+			if(retry_insert)
+				success = SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_TRY_INSERT, item_to_store, STORAGE_LAYER_INNER, use_force)
 	switch(success)
-		if(INSERT_FEEDBACK_OK_FORCE)
-			if(prob(15))
-				var/stuffed_res = SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_SWAP_LAYERS_RAND, STORAGE_LAYER_INNER, STORAGE_LAYER_DEEP, use_force)
-				if(stuffed_res == INSERT_FEEDBACK_OK_FORCE || stuffed_res == INSERT_FEEDBACK_OK)
-					if(self)
-						to_chat(user, spanify_force("Something inside my [hole_id] slips deeper!"))
-					else
-						user.visible_message(spanify_force("Something inside [target]'s [hole_id] slips deeper!"))
 		if(INSERT_FEEDBACK_ALMOST_FULL)
 			if(self)
 				to_chat(user, spanify_force("I feel like my [hole_id] can just barely fit [item_to_store.name]..."))
 			else
 				user.visible_message(spanify_force("I feel like [target]'s [hole_id] can just barely fit my [item_to_store.name]..."))
-		if(INSERT_FEEDBACK_STUFFED)
-			if(use_force && prob(50))
-				var/stuffed_res = SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_SWAP_LAYERS_RAND, STORAGE_LAYER_INNER, STORAGE_LAYER_DEEP, use_force)
-				if(stuffed_res == INSERT_FEEDBACK_OK_FORCE || stuffed_res == INSERT_FEEDBACK_OK)
-					if(self)
-						to_chat(user, spanify_force("Something inside my [hole_id] slips deeper!"))
-					else
-						user.visible_message(spanify_force("Something inside [target]'s [hole_id] slips deeper!"))
-			else
-				to_chat(user, span_warning("[target]'s [hole_id] can't accommodate my [item_to_store.name]!"))
-				SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_FORCE_REMOVE, item_to_store, STORAGE_LAYER_INNER)
-				addtimer(CALLBACK(src, PROC_REF(qdel), item_to_store), 2)
-				return FALSE
-
 		if(INSERT_FEEDBACK_TRY_FORCE)
 			if(self)
 				to_chat(user, spanify_force("I feel like \the [item_to_store.name] might fit in my [hole_id] with more force, or something slick."))
 			else
 				user.visible_message(spanify_force("I feel like my [item_to_store.name] might fit in [target]'s [hole_id] with more force, or something slick."))
 			SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_FORCE_REMOVE, item_to_store, STORAGE_LAYER_INNER)
-			addtimer(CALLBACK(src, PROC_REF(qdel), item_to_store), 2)
+			QDEL_IN(item_to_store, 2)
 			return FALSE
 		if(INSERT_FEEDBACK_BLOCKED)
 			to_chat(user, span_warning("[target == user ? "My" : "[target]'s"] [hole_id] is blocked."))
-			addtimer(CALLBACK(src, PROC_REF(qdel), item_to_store), 2)
+			QDEL_IN(item_to_store, 2)
 			return FALSE
-		if(FALSE)
+		if(INSERT_FEEDBACK_STUFFED, FALSE)
 			to_chat(user, span_warning("[target]'s [hole_id] can't accommodate [item_to_store.name]!"))
 			SEND_SIGNAL(target_o, COMSIG_BODYSTORAGE_FORCE_REMOVE, item_to_store, STORAGE_LAYER_INNER)
-			addtimer(CALLBACK(src, PROC_REF(qdel), item_to_store), 2)
+			QDEL_IN(item_to_store, 2)
 			return FALSE
 
 	// Track the storage
@@ -1250,5 +1238,4 @@
 		return FALSE
 	return TRUE
 
-#undef TINY_PINTLE_STAMINA_COST
 #undef SEX_STAMINA_MODIFIER

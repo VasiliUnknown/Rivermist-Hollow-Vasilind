@@ -49,6 +49,8 @@
 	var/datum/customizer_entry/organ/genitals/penis/penis_entry = entry
 	var/current_length = prefs.get_massive_pintle_length() || penis_entry.penis_length_cm
 	dat += "<br>Penis length: <a href='byond://?_src_=prefs;task=change_customizer;customizer=[customizer_type];customizer_task=penis_length_cm'>[current_length] cm</a> ([get_pintle_size_label(current_length)])"
+	if(current_length < PENIS_TINY_BELOW_CM)
+		dat += "<br>[get_tiny_pintle_effects_text()]"
 	dat += "<br>Functional: <a href='byond://?_src_=prefs;task=change_customizer;customizer=[customizer_type];customizer_task=functional''>[penis_entry.functional ? "YES" : "NO"]</a>"
 
 /datum/customizer_choice/organ/genitals/penis/handle_topic(mob/user, list/href_list, datum/preferences/prefs, datum/customizer_entry/entry, customizer_type)

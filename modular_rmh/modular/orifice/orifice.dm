@@ -146,7 +146,8 @@
 /proc/get_penis_length_for_size(size)
 	switch(size)
 		if(MIN_PENIS_SIZE)
-			return 9
+			// A legacy Small selection did not opt into TINY. Explicit lengths stay untouched.
+			return PENIS_TINY_BELOW_CM
 		if(MAX_PENIS_SIZE)
 			return 22
 		if(MASSIVE_PENIS_SIZE)
@@ -657,16 +658,19 @@
 	return 0
 
 /// Receiver pain this cycle for [girth], before the arousal component's own multipliers.
-/datum/orifice/proc/get_cycle_pain(girth)
+/datum/orifice/proc/get_cycle_pain(girth, apply_relief = TRUE)
 	var/strain = get_strain(girth)
 	var/dryness = get_dryness_multiplier()
 	. = max(0, strain - 1 - get_strain_slack()) * ORIFICE_PAIN_PER_STRAIN * dryness
 	. += max(0, dryness - 1) * ORIFICE_FRICTION_PAIN
 	. += get_soreness_pain()
 	. += get_irritant_pain()
-	. *= get_numbing_multiplier()
-	if(get_owner()?.has_kink(KINK_SIZE_QUEEN))
-		. *= 0.5
+	if(apply_relief)
+		. *= get_strain_pain_multiplier()
+
+/// Shared by ordinary strain and Massive's minimum pain, once per calculation.
+/datum/orifice/proc/get_strain_pain_multiplier()
+	return get_numbing_multiplier() * (get_owner()?.has_kink(KINK_SIZE_QUEEN) ? 0.5 : 1)
 
 /// Cycle pain trimmed so the scaled total never passes the cap.
 /datum/orifice/proc/get_capped_cycle_pain(girth, base_pain, force, speed)

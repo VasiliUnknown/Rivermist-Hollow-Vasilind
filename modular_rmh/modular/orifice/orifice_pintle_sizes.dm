@@ -2,7 +2,9 @@
 #define TRAIT_MASSIVE_PINTLE "massive_pintle"
 #define MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT 2
 #define MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT 3
-#define MASSIVE_PINTLE_BLOOD_DRAIN 2
+// Ratwood uses a 560-unit pool. Scale both the drain and the constitution floor.
+#define MASSIVE_PINTLE_BLOOD_SCALE (BLOOD_VOLUME_NORMAL / 560)
+#define MASSIVE_PINTLE_BLOOD_DRAIN (2 * MASSIVE_PINTLE_BLOOD_SCALE)
 #define MASSIVE_PINTLE_AROUSAL_THRESHOLD 20
 #define TINY_PINTLE_PARTNER_PLEASURE 0.5
 #define MASSIVE_PINTLE_ENTRY_FAIL_CHANCE 20
@@ -13,6 +15,9 @@
 	if(length_cm >= PENIS_LENGTH_MASSIVE_MIN)
 		return "Massive"
 	return find_key_by_value(PENIS_SIZES_BY_NAME, get_penis_visual_size(length_cm))
+
+/proc/get_tiny_pintle_effects_text()
+	return "Costs [TINY_PINTLE_STAMINA_COST] stamina per active cycle. Your partner receives [TINY_PINTLE_PARTNER_PLEASURE * 100]% pleasure. Your own pleasure is unchanged."
 
 /// Old saves with the fixed-length quirk have no length field.
 /proc/normalize_massive_pintle_length(value)
@@ -32,14 +37,19 @@
 /obj/item/organ/genitals/penis/proc/has_massive_pintle_quirk(mob/living/wearer = owner)
 	return wearer && !is_false_organ() && HAS_TRAIT(wearer, TRAIT_MASSIVE_PINTLE)
 
+/// Copy the underlying size into replacement organs. Insert reapplies the new owner's quirk.
+/obj/item/organ/genitals/penis/proc/get_base_pintle_size()
+	if(organ_size == MASSIVE_PENIS_SIZE && !isnull(size_before_massive))
+		return size_before_massive
+	return organ_size
+
 /obj/item/organ/genitals/penis/proc/sync_massive_pintle_size(mob/living/wearer = owner)
 	if(has_massive_pintle_quirk(wearer))
 		if(organ_size < MASSIVE_PENIS_SIZE)
 			size_before_massive = organ_size
 			organ_size = MASSIVE_PENIS_SIZE
 	else if(!isnull(size_before_massive))
-		if(organ_size == MASSIVE_PENIS_SIZE)
-			organ_size = size_before_massive
+		organ_size = get_base_pintle_size()
 		size_before_massive = null
 
 /obj/item/organ/genitals/penis/proc/is_tiny_pintle()
@@ -128,8 +138,7 @@
 	var/obj/item/organ/genitals/penis/pintle = get_real_organ(user, ORGAN_SLOT_PENIS)
 	if(!pintle?.is_massive_pintle() || !pintle.is_pintle_aroused())
 		return
-	// Ratwood's base pool is 560. Keep the same constitution-dependent fraction here.
-	var/blood_floor = max(BLOOD_VOLUME_SURVIVE, (117 + 18 * user.get_stat_level(STATKEY_CON)) * BLOOD_VOLUME_NORMAL / 560)
+	var/blood_floor = max(BLOOD_VOLUME_SURVIVE, (117 + 18 * user.get_stat_level(STATKEY_CON)) * MASSIVE_PINTLE_BLOOD_SCALE)
 	if(user.blood_volume > blood_floor)
 		user.adjust_bloodvolume(-min(MASSIVE_PINTLE_BLOOD_DRAIN, user.blood_volume - blood_floor))
 
@@ -146,7 +155,7 @@
 		return 0
 	var/intensity = clamp(scaled_pain, PAIN_HIGH_EFFECT, ORIFICE_PAIN_CAP)
 	if(hole)
-		intensity *= hole.get_numbing_multiplier()
+		intensity *= hole.get_strain_pain_multiplier()
 	if(insertor?.has_quirk(/datum/quirk/neutral/large_sized))
 		return is_small_pintle_receiver() ? 0 : intensity * MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT
 	if(is_small_pintle_receiver())
@@ -230,6 +239,7 @@
 #undef MASSIVE_PINTLE_SMALL_BUILD_PAIN_MULT
 #undef MASSIVE_PINTLE_LARGE_BUILD_PAIN_MULT
 #undef MASSIVE_PINTLE_BLOOD_DRAIN
+#undef MASSIVE_PINTLE_BLOOD_SCALE
 #undef MASSIVE_PINTLE_AROUSAL_THRESHOLD
 #undef TINY_PINTLE_PARTNER_PLEASURE
 #undef MASSIVE_PINTLE_ENTRY_FAIL_CHANCE
