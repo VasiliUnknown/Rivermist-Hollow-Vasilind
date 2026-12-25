@@ -111,6 +111,29 @@
 	TEST_ASSERT_EQUAL(good.loc, counter, "Repriced goods must stay on the counter.")
 	TEST_ASSERT_EQUAL(cheap.loc, counter, "Cheap goods must stay on the counter.")
 
+/// Only a specialist can appraise unpriced books and instruments. The quote survives pickup.
+/datum/unit_test/guild_clerk/seraphina_buyback/Run()
+	open_shop()
+	var/obj/item/book/book = put_on_counter(/obj/item/book, 0)
+	var/obj/item/instrument/lute/lute = put_on_counter(/obj/item/instrument/lute, 0)
+	var/obj/item/cheap = put_on_counter(/obj/item/weapon/knife, 2)
+	TEST_ASSERT_EQUAL(clerk.get_table_buyback_quote(customer)["total"], 0, "A regular clerk must still apply the cutoff.")
+
+	qdel(clerk.personality)
+	clerk.personality = new /datum/clerk_personality/seraphina()
+	clerk.shift_earnings = 1000
+	var/list/quote = clerk.get_table_buyback_quote(customer)
+	var/list/items = quote["items"]
+	TEST_ASSERT(items[book] >= 20 && items[book] <= 34, "An ordinary book must get Seraphina's flat offer.")
+	var/datum/supply_pack/instruments/lute/pack = /datum/supply_pack/instruments/lute
+	TEST_ASSERT_EQUAL(items[lute], round(initial(pack.cost) * clerk.personality.buyback_mult * 1.25), "The music bonus needs a nonzero base.")
+	TEST_ASSERT(!(cheap in items), "Specialty prices must not apply to ordinary cheap goods.")
+	var/list/result = clerk.start_buyback_order(customer, quote)
+	TEST_ASSERT(result["ok"], "The clerk must accept the book and lute at pickup.")
+	finish_trip()
+	TEST_ASSERT(book.loc == crate && lute.loc == crate && cheap.loc == counter, "Only the quoted goods should move.")
+	TEST_ASSERT_EQUAL(coins_handed_over(), quote["total"], "The book's price must not be rerolled.")
+
 /// The clerk buys only what the seller may sell, and never a full bag.
 /datum/unit_test/guild_clerk/buyback_goods/Run()
 	open_shop()
@@ -225,6 +248,22 @@
 	TEST_ASSERT(crate.try_auto_deliver(), "Bare shelves must take the crate at once.")
 	TEST_ASSERT_EQUAL(sold.stock, sold.starting_stock, "The crate must refill the shelves.")
 
+/// Exercise the types the counter actually sells, including the worn helmet's blood mask.
+/datum/unit_test/guild_armory/Run()
+	var/datum/elite_shop_catalog/catalog = get_elite_shop_catalog()
+	var/datum/elite_shop_offer/arm_coat = catalog.get_offer("arm_coat")
+	var/obj/item/clothing/coat = allocate(arm_coat.item_path)
+	TEST_ASSERT(!length(ALL_EXCEPT_BLUNT - coat.prevent_crits), "The coat must protect against the same criticals as steel plate.")
+	var/datum/elite_shop_offer/wep_skikudic = catalog.get_offer("wep_skikudic")
+	var/obj/item/weapon/flail/flail = allocate(wep_skikudic.item_path)
+	TEST_ASSERT((flail.slot_flags & ITEM_SLOT_BACK) && !(flail.resistance_flags & FLAMMABLE), "The greatflail must be wearable on the back and nonflammable.")
+	TEST_ASSERT_EQUAL(flail.anvilrepair, /datum/attribute/skill/craft/weapon_repair, "The greatflail needs a weaponsmith.")
+	var/datum/elite_shop_offer/arm_barbaric = catalog.get_offer("arm_barbaric")
+	var/obj/item/clothing/head/helm = allocate(arm_barbaric.item_path)
+	TEST_ASSERT(icon_exists(helm.bloody_icon, helm.bloody_icon_state), "The stechhelm needs a blood mask.")
+	var/icon/mask = icon(helm.bloody_icon, helm.bloody_icon_state)
+	TEST_ASSERT(mask.Width() == helm.worn_x_dimension && mask.Height() == helm.worn_y_dimension, "The blood mask must match the worn stechhelm.")
+
 /// The set is a single purchase, even if there's enough cash for two.
 /datum/unit_test/guild_clerk/knight_kit/Run()
 	var/turf/spot = run_loc_floor_bottom_left
@@ -249,10 +288,12 @@
 		/obj/item/clothing/armor/plate/full/legacy,
 		/obj/item/clothing/wrists/bracers/armharness,
 		/obj/item/clothing/gloves/plate,
-		/obj/item/clothing/pants/trou/leather/splint/poleyns,
+		/obj/item/clothing/pants/platelegs/poleyns,
 	)
 	for(var/obj/item/clothing/piece in spot)
 		TEST_ASSERT(piece.type in parts, "Unexpected or duplicate kit item [piece.type].")
+		if(istype(piece, /obj/item/clothing/armor/plate/full/legacy))
+			TEST_ASSERT_EQUAL(piece.name, initial(piece.name), "The kit must keep the original Luskanian name.")
 		parts -= piece.type
 		qdel(piece)
 	TEST_ASSERT_EQUAL(length(parts), 0, "Missing kit pieces.")

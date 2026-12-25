@@ -61,6 +61,15 @@
 	desc = "Red cord binds the haft. A short length of chain ends in a heavy star of dark metal."
 	icon = 'modular_rmh/modular/elite_shop/sprites/armory_weapons.dmi'
 	icon_state = "drowgreatflail"
+	slot_flags = ITEM_SLOT_BACK
+	resistance_flags = FIRE_PROOF
+	anvilrepair = /datum/attribute/skill/craft/weapon_repair
+	melting_material = /datum/material/steel
+	melt_amount = 150
+	max_integrity = INTEGRITY_STRONGEST
+
+/obj/item/clothing/armor/heartfelt/armory
+	prevent_crits = ALL_EXCEPT_BLUNT
 
 /obj/item/clothing/head/helmet/heavy/ironplate/barbaric
 	name = "barbaric stechhelm"
@@ -68,6 +77,8 @@
 	icon = 'modular_rmh/modular/elite_shop/sprites/armory_armor.dmi'
 	mob_overlay_icon = 'modular_rmh/modular/elite_shop/sprites/stechhelm_worn.dmi'
 	icon_state = "gronnstag"
+	bloody_icon = 'icons/effects/blood64x64.dmi'
+	bloody_icon_state = "helmetblood_big"
 	worn_x_dimension = 64
 	worn_y_dimension = 64
 	flags_inv = HIDEEARS|HIDEFACE|HIDEHAIR
@@ -81,7 +92,7 @@
 	icon_state = "visoredburgeonet"
 	misc_flags = CRAFTING_TEST_EXCLUDE
 
-/obj/item/clothing/pants/trou/leather/splint/poleyns
+/obj/item/clothing/pants/platelegs/poleyns
 	name = "steel poleyns"
 	desc = "A pair of steel knee guards with short leather straps."
 	icon = 'modular_rmh/modular/elite_shop/sprites/armory_armor.dmi'
@@ -91,15 +102,12 @@
 	body_parts_covered = LEGS
 	flags_inv = NONE
 	sleeved = null
-	l_sleeve_status = SLEEVE_NOMOD
-	r_sleeve_status = SLEEVE_NOMOD
-	salvage_result = null
 	misc_flags = CRAFTING_TEST_EXCLUDE
 
 /// A single sale and a single stock entry. Creating a preview never creates the five pieces.
 /obj/item/knight_kit
 	name = "sealed knight's kit"
-	desc = "Break the seal in hand to unpack a visored burgeonet, Valorian plate armor, plate arm harness, plate gauntlets and steel poleyns at your feet."
+	desc = "Break the seal in hand to unpack a visored burgeonet, Luskanian plate armor, plate arm harness, plate gauntlets and steel poleyns at your feet."
 	icon = 'modular_rmh/icons/obj/structures/yashiki.dmi'
 	icon_state = "yashik"
 	item_weight = 25 KILOGRAMS
@@ -115,9 +123,7 @@
 	to_chat(user, span_notice("I break the seal and unpack [src] at my feet."))
 	qdel(src)
 	new /obj/item/clothing/head/helmet/visored/sallet/burgeonet(spot)
-	// The same legacyplate armor is called Luskanian in Rivermist.
-	var/obj/item/clothing/armor/plate/full/legacy/plate = new(spot)
-	plate.name = "Valorian plate armor"
+	new /obj/item/clothing/armor/plate/full/legacy(spot)
 	new /obj/item/clothing/wrists/bracers/armharness(spot)
 	new /obj/item/clothing/gloves/plate(spot)
-	new /obj/item/clothing/pants/trou/leather/splint/poleyns(spot)
+	new /obj/item/clothing/pants/platelegs/poleyns(spot)

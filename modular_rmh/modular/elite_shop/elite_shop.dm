@@ -263,9 +263,9 @@ GLOBAL_DATUM(elite_shop_catalog, /datum/elite_shop_catalog)
 	add_offer("arm_samsibsa", "Samsiba-Cheolpan Scale Plate", "Armor", /obj/item/clothing/armor/plate/full/samsibsa, 900, "Kozakuran composite gilded-blacksteel scale plate.", stock = 2)
 	add_offer("arm_dreamwalker", "Dreamwalker Full Plate", "Armor", /obj/item/clothing/armor/plate/full/dreamwalker, 900, "Ornate full plate of the Dreamwalkers.", stock = 2)
 	add_offer("arm_aonic_ornate", "Aonic Plate Armor", "Armor", /obj/item/clothing/armor/plate/full/fluted/ornate, 1050, "Blessed silver-fluted masterwork full plate.", stock = 2)
-	add_offer("arm_coat", "Coat of Armor", "Armor", /obj/item/clothing/armor/heartfelt, 1800, "A plated coat with arm and leg protection.", stock = 1)
+	add_offer("arm_coat", "Coat of Armor", "Armor", /obj/item/clothing/armor/heartfelt/armory, 1800, "A plated coat with arm and leg protection.", stock = 1)
 	add_offer("arm_barbaric", "Barbaric Stechhelm", "Armor", /obj/item/clothing/head/helmet/heavy/ironplate/barbaric, 1200, "An antlered iron helm with a fixed visor.", stock = 1)
-	add_offer("arm_knight_kit", "Knight's Kit", "Armor", /obj/item/knight_kit, 3500, "Visored burgeonet, Valorian plate armor, plate arm harness, plate gauntlets and steel poleyns. Open in hand.", stock = 1)
+	add_offer("arm_knight_kit", "Knight's Kit", "Armor", /obj/item/knight_kit, 3500, "Visored burgeonet, Luskanian plate armor, plate arm harness, plate gauntlets and steel poleyns. Open in hand.", stock = 1)
 
 	// --- Long-Duration Elixirs (+2 stat for 30 min per 5u sip, 25u vial) ---
 	add_offer("elix_str", "Elixir of Vigor (25u)", "Elixirs", /obj/item/reagent_containers/glass/bottle/vial/elite_elixir/strength, 250, "+2 Strength for 30 min per 5u sip.", stock = 5)
